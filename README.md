@@ -117,7 +117,8 @@ tests/              # unit tests
 ## Tech stack
 
 - Python, managed with [uv](https://docs.astral.sh/uv/) and `pyproject.toml`
-- [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): Claude for tool calling and structured output
+- [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): Claude Haiku 4.5 (`claude-haiku-4-5`)
+  for tool calling and structured output, chosen for low cost and latency so evals can run often
 - Pydantic for validation, pytest for tests, ruff for linting
 
 ## Setup
