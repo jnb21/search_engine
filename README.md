@@ -71,6 +71,41 @@ ranked picks with explanations
 The agent loop is a hand-written loop over the Claude Messages API rather than an SDK helper, so each step
 (validation errors, retries, grounding) is explicit and easy to follow.
 
+## Agent components
+
+The system has one agent. Claude makes choices only in step 1. Plain code runs every other step in a fixed order.
+
+| Component | In this project |
+|---|---|
+| Perception | Claude reads the request and today's date, then the tool results and validation errors |
+| Orchestrator | `agent.py`: code fixes the step order and caps retries; Claude does not plan the steps |
+| Communication | Typed contracts: the `search_hotels` schema, tool results (validation failures go back as errors), and the Pydantic models passed between steps |
+| Action | Read-only: search hotels, ask a clarifying question, show the picks. Nothing is booked or changed |
+| Verification | Pydantic validation, hard filters and the grounding check |
+| Learning | Within a request, Claude fixes its filters after validation errors. Across versions, learning is the eval loop: a failure found in evals or real use becomes a new eval case, then the prompt, schema or ranking is changed and measured against the baseline. Nothing is remembered between users |
+
+### Roles ranked by utility
+
+Each row is a role the system could fill, ranked by how much it adds to correct, trustworthy results for its
+cost and risk. Most roles are plain code or a single LLM call, not a separate agent.
+
+| Rank | Role | What it does | Built as | Plan |
+|---|---|---|---|---|
+| 1 | Request understanding | Turns the user's text into `SearchFilters` | LLM, step 1 | Stage 3 |
+| 2 | Validator | Rejects bad dates, prices and amenity names | Code | Stages 1, 3 |
+| 3 | Ranker | Applies hard filters, then a deterministic score | Code | Stage 2 |
+| 4 | Grounding check | Drops any hotel id that is not in the results | Code | Stage 4 |
+| 5 | Clarifier | Asks a question when the city or dates are missing | LLM, same call as rank 1 | Stage 3 |
+| 6 | Explainer | Writes a one-sentence reason for each pick | LLM, one structured-output call | Stage 4 |
+| 7 | Eval judge | Grades whether each reason is supported by the hotel's data | LLM, during evals only | Stage 5 |
+| 8 | Attribute tagger | Tags hotels with soft traits such as "quiet" from their descriptions, ahead of time, so ranking stays deterministic | LLM, offline | With stage 6 |
+| 9 | Refinement | Handles follow-ups such as "cheaper" or "closer to the metro" by adjusting the last search | LLM, multi-turn | Stretch |
+| 10 | Review summarizer | Summarizes guest reviews for each pick | LLM | Later, if the provider returns reviews |
+| 11 | LLM planner | Lets Claude choose the order of steps | — | Not planned: swaps exact code for guesses |
+| 12 | Preference memory | Remembers a user's tastes across searches | — | Not planned: storage and privacy cost for little gain |
+| 13 | Booking | Books a room | — | Not planned: real payments and side effects |
+| 14 | Price watcher | Re-checks prices on a schedule and sends alerts | — | Not planned: out of scope |
+
 ## Data layer
 
 | Provider | Source | Used for |
