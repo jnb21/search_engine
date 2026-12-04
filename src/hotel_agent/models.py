@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 # Fixed word lists. Claude may only pick from these, so the ranker can always match them.
 Amenity = Literal[
@@ -63,6 +63,9 @@ def normalize_place_name(name: str) -> str:
 # ISO 4217 code such as "CAD" or "USD".
 CurrencyCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
 
+# A name with at least one visible character; surrounding spaces are removed.
+PlaceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
 # ISO 3166-1 alpha-2 code such as "CA" or "JP".
 CountryCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 
@@ -72,7 +75,7 @@ class SearchFilters(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    city: str
+    city: PlaceName
     country_code: CountryCode
     area: str | None = None
     # Approximate center of `area`, from Claude. Both None when there is no area or it is unknown.
@@ -87,6 +90,26 @@ class SearchFilters(BaseModel):
     preferences: list[Preference] = Field(default_factory=list)
     # Requirements with no matching amenity word ("EV charger"), shown to the user, never filtered.
     unsupported_requests: list[str] = Field(default_factory=list)
+
+    @field_validator("area", mode="before")
+    @classmethod
+    def _empty_area_means_none(cls, value: object) -> object:
+        # Found by the eval: Claude sometimes sends "" for "no area". Code treats any string as
+        # a requested area, so "" would make every hotel look "outside the area".
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("unsupported_requests", mode="before")
+    @classmethod
+    def _drop_empty_requests(cls, value: object) -> object:
+        if isinstance(value, list):
+            kept = []
+            for item in value:
+                if not (isinstance(item, str) and not item.strip()):
+                    kept.append(item)
+            return kept
+        return value
 
 
 class Hotel(BaseModel):

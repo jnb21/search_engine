@@ -210,8 +210,13 @@ def build_system_prompt(today: date, known_areas: dict[str, list[str]] | None = 
         "- If the user names a neighbourhood, set area to its common name.",
         "- If the user names only a well-known neighbourhood (e.g. Old Montreal, Shibuya), the "
         "city is the one it belongs to: set it and do not ask for the city.",
-        "- If no currency is named, use the city's local currency. If no guest count is "
-        "given, use 2.",
+        "- If no currency is named, use the city's local currency. '$' or 'dollars' without a "
+        "country also means the local currency (CAD in Montreal); use USD only when the user "
+        "says US dollars or USD. If no guest count is given, use 2.",
+        "- Dates without a year are the next occurrence on or after today; a range that passes "
+        "December 31 ends in the next year. Do not ask which year.",
+        "- Never ask to confirm something you can infer. Ask only when the city or the dates "
+        "are genuinely missing.",
         f"- If {SEARCH_TOOL} returns an error, fix every problem it lists and call it again.",
     ]
     if known_areas:
@@ -370,8 +375,13 @@ EXPLAIN_SYSTEM = (
     "Rules:\n"
     "- Use only facts in that hotel's record. Do not invent amenities, views, distances or "
     "prices.\n"
-    "- Do not mention the price, the rating or any number: they are printed next to your "
-    "sentence from the data. Say what makes the hotel fit instead.\n"
+    "- Describe the hotel with what its record says, without upgrading it: 'keeps rooms "
+    "silent' is not 'soundproof', 'wifi' is not 'free internet'. Do not reuse the user's "
+    "words for a feature unless the record supports them.\n"
+    "- Never say free, included or complimentary unless the record says so.\n"
+    "- Do not mention the price, the rating or any number, even when the user gave a total "
+    "budget: they are printed next to your sentence from the data. Say what makes the hotel "
+    "fit instead.\n"
     "- Be honest: if area_matched is false, say the hotel is outside the area.\n"
     "- If area_match_basis is given, the hotel is near the area: say near, not in.\n"
     "- If preferences_checked is false, the hotel was not checked for traits such as quiet: "

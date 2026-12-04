@@ -119,3 +119,20 @@ def test_hotel_rating_must_be_between_0_and_5():
 def test_bad_country_code_is_rejected(country_code):
     with pytest.raises(ValidationError):
         make_filters(country_code=country_code)
+
+
+@pytest.mark.parametrize("area", ["", "   "])
+def test_empty_area_means_no_area(area):
+    assert make_filters(area=area).area is None
+
+
+def test_empty_unsupported_requests_are_dropped():
+    filters = make_filters(unsupported_requests=["", "EV charger", "  "])
+
+    assert filters.unsupported_requests == ["EV charger"]
+
+
+def test_empty_city_is_still_an_error():
+    # Claude gets this back as a validation error and must name the city.
+    with pytest.raises(ValidationError):
+        make_filters(city="")
