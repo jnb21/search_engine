@@ -4,6 +4,7 @@ Models check shape (types, allowed words, formats). Rules that compare values, s
 check-out after check-in, live in validation.py.
 """
 
+import unicodedata
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, get_args
@@ -41,6 +42,23 @@ Preference = Literal[
 
 AMENITIES: tuple[str, ...] = get_args(Amenity)
 PREFERENCES: tuple[str, ...] = get_args(Preference)
+
+
+def normalize_place_name(name: str) -> str:
+    """Make city and area names comparable: "  MONTRÉAL " and "Montreal" both become "montreal".
+
+    Strips accents, ignores case, treats hyphens as spaces ("Vieux-Montréal" matches
+    "vieux montreal") and collapses runs of spaces.
+    """
+    # NFKD splits "é" into "e" plus a separate accent mark; dropping the marks leaves "e".
+    decomposed = unicodedata.normalize("NFKD", name.replace("-", " "))
+    letters = []
+    for char in decomposed:
+        if not unicodedata.combining(char):
+            letters.append(char)
+    without_accents = "".join(letters)
+    return " ".join(without_accents.casefold().split())
+
 
 # ISO 4217 code such as "CAD" or "USD".
 CurrencyCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]

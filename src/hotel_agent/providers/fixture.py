@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from hotel_agent.models import Hotel, SearchFilters
+from hotel_agent.models import Hotel, SearchFilters, normalize_place_name
 from hotel_agent.providers.base import UnsupportedCurrencyError
 
 # src/hotel_agent/providers/fixture.py -> repo root is three folders up.
@@ -29,10 +29,10 @@ class FixtureProvider:
                 f"The local dataset is priced in {FIXTURE_CURRENCY}, not {filters.currency}."
             )
 
-        wanted_city = filters.city.strip().casefold()
+        wanted_city = normalize_place_name(filters.city)
         results = []
         for hotel in self._hotels:
-            if hotel.city.casefold() == wanted_city:
+            if normalize_place_name(hotel.city) == wanted_city:
                 results.append(hotel)
         return results
 
