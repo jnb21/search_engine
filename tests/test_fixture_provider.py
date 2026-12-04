@@ -35,8 +35,8 @@ def test_hotel_ids_are_unique(montreal_hotels):
     assert len(ids) == len(set(ids))
 
 
-@pytest.mark.parametrize("city", ["montreal", "MONTREAL", "  Montreal  "])
-def test_city_match_ignores_case_and_spaces(city):
+@pytest.mark.parametrize("city", ["montreal", "MONTREAL", "  Montreal  ", "Montréal", "MONTRÉAL"])
+def test_city_match_ignores_case_spaces_and_accents(city):
     assert len(FixtureProvider().search(make_filters(city=city))) == 30
 
 

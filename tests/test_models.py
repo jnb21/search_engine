@@ -4,7 +4,13 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from hotel_agent.models import AMENITIES, PREFERENCES, Hotel, SearchFilters
+from hotel_agent.models import (
+    AMENITIES,
+    PREFERENCES,
+    Hotel,
+    SearchFilters,
+    normalize_place_name,
+)
 
 
 def make_filters(**overrides):
@@ -74,6 +80,20 @@ def test_word_lists_match_the_literals():
     assert "quiet" in PREFERENCES
     assert len(AMENITIES) == len(set(AMENITIES))
     assert len(PREFERENCES) == len(set(PREFERENCES))
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Montreal", "montreal"),
+        ("Montréal", "montreal"),
+        ("  MONTRÉAL  ", "montreal"),
+        ("Québec", "quebec"),
+        ("Vieux   Montréal", "vieux montreal"),
+    ],
+)
+def test_normalize_place_name(raw, expected):
+    assert normalize_place_name(raw) == expected
 
 
 def test_hotel_rating_must_be_between_0_and_5():
