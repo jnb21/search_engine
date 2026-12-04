@@ -30,7 +30,8 @@ class FixtureProvider:
         """
         areas: dict[str, set[str]] = {}
         for hotel in self._hotels:
-            areas.setdefault(hotel.city, set()).add(hotel.area)
+            if hotel.area is not None:
+                areas.setdefault(hotel.city, set()).add(hotel.area)
 
         result = {}
         for city in sorted(areas):

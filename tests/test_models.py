@@ -16,6 +16,7 @@ from hotel_agent.models import (
 def make_filters(**overrides):
     data = {
         "city": "Montreal",
+        "country_code": "CA",
         "check_in": "2026-12-11",
         "check_out": "2026-12-13",
         "currency": "CAD",
@@ -112,3 +113,9 @@ def test_hotel_rating_must_be_between_0_and_5():
     }
     with pytest.raises(ValidationError):
         Hotel.model_validate(hotel)
+
+
+@pytest.mark.parametrize("country_code", ["ca", "CAN", "C", "12"])
+def test_bad_country_code_is_rejected(country_code):
+    with pytest.raises(ValidationError):
+        make_filters(country_code=country_code)

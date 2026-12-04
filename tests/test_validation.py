@@ -9,6 +9,7 @@ TODAY = date(2026, 12, 3)
 def make_filters(**overrides):
     data = {
         "city": "Montreal",
+        "country_code": "CA",
         "check_in": "2026-12-11",
         "check_out": "2026-12-13",
         "currency": "CAD",
@@ -65,3 +66,31 @@ def test_all_errors_are_reported_together():
     )
 
     assert len(check_filters(filters, TODAY)) == 4
+
+
+def test_area_with_its_center_is_valid():
+    filters = make_filters(area="Old Montreal", area_latitude=45.507, area_longitude=-73.554)
+
+    assert check_filters(filters, TODAY) == []
+
+
+def test_area_without_a_center_is_valid():
+    assert check_filters(make_filters(area="Old Montreal"), TODAY) == []
+
+
+def test_half_a_center_is_an_error():
+    errors = check_filters(make_filters(area="Old Montreal", area_latitude=45.5), TODAY)
+
+    assert errors == ["area_latitude and area_longitude must both be set or both be null."]
+
+
+def test_out_of_range_coordinates_are_errors():
+    filters = make_filters(area="Somewhere", area_latitude=95, area_longitude=-200)
+
+    assert len(check_filters(filters, TODAY)) == 2
+
+
+def test_center_without_an_area_is_an_error():
+    filters = make_filters(area_latitude=45.507, area_longitude=-73.554)
+
+    assert "without an area name" in check_filters(filters, TODAY)[0]

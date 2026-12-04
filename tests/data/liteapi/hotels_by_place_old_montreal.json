@@ -1,0 +1,175 @@
+{
+  "data": [
+    {
+      "id": "lp21ff5",
+      "primaryHotelId": null,
+      "name": "Hotel Bonaventure Montreal",
+      "hotelDescription": "<p><strong>Luxurious Accommodation in Montreal City Centre</strong></p><p><strong>Stunning Rooftop Pool and Terrace</strong><br>Indulge in the breathtaking views of Montreal city at Hotel Bonaventure Montreal's year-round rooftop pool and terrace. Relax in the 2.5 acres of beautiful gardens and streams while enjoying the serene ambiance.</p><p><strong>Gourmet Dining and Event Spaces</strong><br>Experience culinary delights at the hotel's gourmet restaurants and take advantage of the spacious meeting and banquet facilities for your special events. Immerse yourself in a world of luxury and convenience.</p><p><strong>Prime Location for Exploring</strong><br>Located just steps away from major attractions, art galleries, museums, and festivals, our hotel offers the perfect starting point for your Montreal adventures. Book your stay now and elevate your travel experience.</p>",
+      "hotelTypeId": 204,
+      "chainId": 11980,
+      "chain": "Groupe Kejja",
+      "currency": "CAD",
+      "country": "ca",
+      "city": "Montreal",
+      "latitude": 45.499527,
+      "longitude": -73.566068,
+      "address": "900 rue De La Gauchetiere West",
+      "zip": "H5A1E4",
+      "main_photo": "https://static.cupid.travel/hotels/149128890.jpg",
+      "thumbnail": "https://static.cupid.travel/hotels/thumbnail/149128890.jpg",
+      "stars": 4,
+      "rating": 8.4,
+      "reviewCount": 5775,
+      "facilityIds": [
+        492,
+        47,
+        107,
+        2,
+        16,
+        109,
+        11,
+        301,
+        8,
+        3,
+        5,
+        20,
+        80,
+        15,
+        28,
+        14,
+        48,
+        22,
+        91,
+        51,
+        7,
+        81,
+        25,
+        44,
+        6,
+        63,
+        10,
+        23,
+        43,
+        55,
+        54,
+        53,
+        108,
+        104,
+        118,
+        127,
+        158,
+        110,
+        184,
+        181,
+        145,
+        124,
+        133,
+        101,
+        176,
+        117,
+        111,
+        182,
+        135,
+        136,
+        177,
+        166,
+        222,
+        203,
+        241,
+        257,
+        455,
+        450,
+        451,
+        449,
+        462,
+        461,
+        425,
+        459,
+        467,
+        460,
+        465,
+        468,
+        422,
+        456,
+        453,
+        454,
+        424,
+        423,
+        464,
+        488,
+        418,
+        485,
+        421,
+        484
+      ],
+      "accessibilityAttributes": {
+        "attributes": null,
+        "showerChair": null,
+        "entranceType": null,
+        "petFriendly": "",
+        "rampAngle": 0,
+        "rampLength": 0,
+        "entranceDoorWidth": 0,
+        "roomMaxGuestsNumber": 0,
+        "distanceFromTheElevatorToTheAccessibleRoom": 0
+      },
+      "deletedAt": null
+    }
+  ],
+  "hotelIds": [
+    "lp21ff5"
+  ],
+  "total": 219,
+  "place": {
+    "addressComponents": [
+      {
+        "languageCode": "en",
+        "longText": "Old Montreal",
+        "shortText": "Old Montreal",
+        "types": [
+          "neighborhood",
+          "political"
+        ]
+      },
+      {
+        "languageCode": "en",
+        "longText": "Ville-Marie",
+        "shortText": "Ville-Marie",
+        "types": [
+          "sublocality_level_1",
+          "sublocality",
+          "political"
+        ]
+      },
+      {
+        "languageCode": "en",
+        "longText": "Montreal",
+        "shortText": "Montreal",
+        "types": [
+          "locality",
+          "political"
+        ]
+      }
+    ],
+    "displayName": "Old Montreal",
+    "location": {
+      "latitude": 45.507453399999996,
+      "longitude": -73.5544177
+    },
+    "placeId": "ChIJaUt_UVYayUwR04gVUdW9LhU",
+    "types": [
+      "neighborhood",
+      "political"
+    ],
+    "viewport": {
+      "high": {
+        "latitude": 45.615775111672846,
+        "longitude": -73.4455886897668
+      },
+      "low": {
+        "latitude": 45.39815797473289,
+        "longitude": -73.66036543471509
+      }
+    }
+  }
+}

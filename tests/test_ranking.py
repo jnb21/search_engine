@@ -4,12 +4,19 @@ import pytest
 
 from hotel_agent.models import Hotel, SearchFilters
 from hotel_agent.providers.fixture import FixtureProvider
-from hotel_agent.ranking import TOP_N, passes_hard_filters, rank_hotels, score_hotel
+from hotel_agent.ranking import (
+    TOP_N,
+    UNRATED_RATING,
+    passes_hard_filters,
+    rank_hotels,
+    score_hotel,
+)
 
 
 def make_filters(**overrides):
     data = {
         "city": "Montreal",
+        "country_code": "CA",
         "check_in": "2026-12-11",
         "check_out": "2026-12-13",
         "currency": "CAD",
@@ -77,7 +84,7 @@ def test_score_is_the_rating_when_nothing_else_is_asked():
 
     assert ranked.score == pytest.approx(4.2)
     assert ranked.matched_preferences == []
-    assert ranked.area_matched is False
+    assert ranked.area_matched is None  # no area requested
 
 
 def test_each_matched_preference_adds_one():
@@ -112,7 +119,7 @@ def test_area_match_ignores_case_accents_and_hyphens(area):
 def test_no_area_requested_gives_no_area_bonus():
     ranked = score_hotel(make_hotel(rating=4.0, area="Old Montreal"), make_filters())
 
-    assert ranked.area_matched is False
+    assert ranked.area_matched is None
     assert ranked.score == pytest.approx(4.0)
 
 
@@ -197,3 +204,63 @@ def test_example_query_on_the_fixture_dataset():
     assert ids(ranked) == ["mtl-001", "mtl-003", "mtl-002", "mtl-008", "mtl-017"]
     assert ranked[0].score == pytest.approx(6.6)
     assert ranked[2].hotel.price_per_night == Decimal("200.00")
+
+
+# --- Hotels from sources without area or rating data (LiteAPI) ---
+
+
+def test_hotel_with_no_area_and_no_coordinates_is_unknown_and_gets_no_bonus():
+    ranked = score_hotel(make_hotel(rating=4.0, area=None), make_filters(area="Old Montreal"))
+
+    assert ranked.area_matched is None
+    assert ranked.score == pytest.approx(4.0)
+
+
+def test_unrated_hotel_starts_at_zero():
+    ranked = score_hotel(make_hotel(rating=None), make_filters())
+
+    assert UNRATED_RATING == 0
+    assert ranked.score == pytest.approx(0.0)
+
+
+def test_unrated_hotel_earns_points_like_any_other():
+    hotel = make_hotel(rating=None, area="Old Montreal", tags=["quiet", "historic"])
+    filters = make_filters(area="Old Montreal", preferences=["quiet", "historic"])
+
+    assert score_hotel(hotel, filters).score == pytest.approx(3.0)  # 0 + 2 preferences + area
+
+
+# --- Area by distance (LiteAPI hotels have coordinates but no area name) ---
+
+OLD_MONTREAL_CENTER = {"area_latitude": 45.507, "area_longitude": -73.554}
+
+
+def test_hotel_within_the_radius_matches_the_area():
+    # Hotel William Gray's real coordinates: in Old Montreal.
+    hotel = make_hotel(rating=4.0, area=None, latitude=45.50729, longitude=-73.553391)
+
+    ranked = score_hotel(hotel, make_filters(area="Old Montreal", **OLD_MONTREAL_CENTER))
+
+    assert ranked.area_matched is True
+    assert ranked.distance_km is not None and ranked.distance_km < 0.2
+    assert ranked.score == pytest.approx(5.0)
+
+
+def test_hotel_outside_the_radius_does_not_match():
+    # Hotel Bonaventure's real coordinates: Downtown, about 1.3 km away.
+    hotel = make_hotel(rating=4.0, area=None, latitude=45.499527, longitude=-73.566068)
+
+    ranked = score_hotel(hotel, make_filters(area="Old Montreal", **OLD_MONTREAL_CENTER))
+
+    assert ranked.area_matched is False
+    assert ranked.distance_km is not None and 1.0 < ranked.distance_km < 1.5
+    assert ranked.score == pytest.approx(4.0)
+
+
+def test_area_name_wins_over_distance_when_the_hotel_has_one():
+    # Local-file hotels have an area name; the name decides, distance is only reported.
+    hotel = make_hotel(area="Old Montreal", latitude=45.499527, longitude=-73.566068)
+
+    ranked = score_hotel(hotel, make_filters(area="Old Montreal", **OLD_MONTREAL_CENTER))
+
+    assert ranked.area_matched is True

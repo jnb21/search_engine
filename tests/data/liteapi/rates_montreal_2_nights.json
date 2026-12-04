@@ -1,0 +1,309 @@
+{
+  "data": [
+    {
+      "hotelId": "lp21ff5",
+      "roomTypes": [
+        {
+          "roomTypeId": "GIZTSNBNGEZTSMRVGN6E4USGJZ6FIRD4GI4XYURRGAZDE7BVG4YTQMY",
+          "offerId": "AwJ2MQAAAABrFEQ7AMse2X7pXK5B6Rv_-6Mu6Vu44jaIYaRJNcQVAAPmmzadZvH3QSbwikz9DKensZRow0zz77QqwEy4_0TcZtTFzDZJWIjrF_9va8JJXuSI-yHPDNQb7hEhn8ClZPsQzDP6qDLbsRyjdwWnUqjH5J3l852kbQ9nqUG8jYv_FV3zK13gJAQ5qZRx8LR-SI0aZwZUqcD16d0AOC1shfpCUaGhUpo4aSgysbXnNzNYWw43wO870uSrFur7_HWS8SS-jQ-ns5lt43-GER51FuUM8ttATKUVxdW7jpAnJTYzqje0c3hGlYiXKZKhWQ7IH3IugvQN0JIDW7dFltVmjZEgPLsrORITe58sm4GPqj6P2zgkCN6UWufWcW0ImCVaVU9ln72qcb5w50AfnLatGAd8Is94x8kKNEZYyCQ3AcOsRMLfWQa--QEXwCLA9YKMDlDjGWoeinoE1mEUZnrICKxCo3udqSUB81TIiujz4fmAOz8KMlGCKN87T7eYYNc5799NyM4IEOvcecSUjwGSsVmPN5ecEYK81sdFzL_6IaTbeP3DzQ3SEwi_yapYqEuduOoLOHgRx4VSVzJt4m02rLVkBz317xGmYEQkaXZe4y9Dr-vTYo8v4qIsz3_BT9jVLP5zt-__305YjeA-s4GtZJg27tRJAO1Hw7mtc4wSK5lnNQ8MnRr8kJiAQO52TyEs2ulyyF4HWpUC0E3RYJm-d0tj3zkVYTy35rg5MzfKJzW47tv4Y21546b-gIwexsBQ9a9vm9Rim2gh044mjR7DBdST13W42lXnyvXd71asoUj9HUDb2kkltgMEQdeTS9ySI2oQZRMhdgQ_6TbOGJ6Z6AbfrbQxqaVBYpdPEFIZHx05qakLy0GzSbSM60rQQSnxiIS5Tmt7D6OsQCwMV7b7Eef6eX--p85D7PlmFhVaFFnXa_Dzcx-7czivs8iUsVU7UEFe8wClOLgZ-5cFLahNy8My-Oo4EyYvc81Z2w0lwhEzbOfUQBx6cCU4_0ECZUYgsfJhga0ZgWjSEX5flVUDFx42BAzNht-ihDGru-_JM73PFIfZjHQN6slo9QMnpO1r8mIeYOlERU3seNr6ODtxHwHpN0ssDZPzBsIr1JLivvOPN5uz_lYLYabiF6Q=",
+          "supplier": "nuitee",
+          "supplierId": 2,
+          "rates": [
+            {
+              "rateId": "I42FUVCPJZFFQR2BGNCEWTS2KNDVSNCUJVNFEWCHJFNEIQKOLJJUOWSUIRGVUUSXJVIVUR2HJVJFCR2NLFKEKTKCK5GUSM2EKNHFIRSHLEZVIRKNIJLUOSJTIRFU4USVKBIVSU2HJVJFCR2JGNCEGTKSKJDUMNSEIVGUEU2HLFMVIRKNJJKFAUSTK42FQMSWJNHDMRKHKFGDISKOIFKUSN2CKNEUKWKFI43UEVKHKVNEIUZXIRFEWQSUKZFVGRBUI5CTGVCTJZJFKR2BLJKFCT2KKVDUCMSEI42UWWSMJJIVGR2NJJKEQRK2IRFU2WSEI5EVUVCTJZBE4R2FLJKFGTKSKZDU4NSFGRKVGR2KLI3EMSKSIQ2EOSJULBMVKUSSI5AVURCFG5BFMRZULFKFCTK2IRFUUSCTI5KFGU2JLJEEGR2JLF6DKNZRFY4DG7D4KJHXY7D4PRJXK4DFOJUW64RAKJXW63JMEAYSAS3JNZTSAQTFMR6DALRQGB6DALRQGB6HYMBOGAYHYMBOGAYA",
+              "occupancyNumber": 1,
+              "name": "Superior Room, 1 King Bed",
+              "maxOccupancy": 2,
+              "adultCount": 2,
+              "childCount": 0,
+              "childrenAges": [],
+              "boardType": "RO",
+              "boardName": "Room Only",
+              "remarks": "",
+              "priceType": "commission",
+              "commission": [
+                {
+                  "amount": 0,
+                  "currency": "CAD"
+                }
+              ],
+              "retailRate": {
+                "total": [
+                  {
+                    "amount": 571.83,
+                    "currency": "CAD"
+                  }
+                ],
+                "suggestedSellingPrice": [
+                  {
+                    "amount": 584.98,
+                    "currency": "CAD",
+                    "source": "providerDirect"
+                  }
+                ],
+                "initialPrice": [
+                  {
+                    "amount": 571.83,
+                    "currency": "CAD"
+                  }
+                ],
+                "taxesAndFees": [
+                  {
+                    "included": true,
+                    "description": "TAX",
+                    "amount": 16.89,
+                    "currency": "CAD"
+                  },
+                  {
+                    "included": true,
+                    "description": "government tax",
+                    "amount": 72.3,
+                    "currency": "CAD"
+                  },
+                  {
+                    "included": false,
+                    "description": "Resort fee",
+                    "amount": 38.01,
+                    "currency": "CAD"
+                  }
+                ]
+              },
+              "cancellationPolicies": {
+                "cancelPolicyInfos": [],
+                "hotelRemarks": [],
+                "refundableTag": "NRFN"
+              },
+              "paymentTypes": [
+                "NUITEE_PAY"
+              ],
+              "providerCommission": {
+                "amount": 0,
+                "currency": ""
+              },
+              "perks": [],
+              "promotions": null
+            }
+          ],
+          "offerRetailRate": {
+            "amount": 571.83,
+            "currency": "CAD"
+          },
+          "suggestedSellingPrice": {
+            "amount": 584.98,
+            "currency": "CAD",
+            "source": "providerDirect"
+          },
+          "offerInitialPrice": {
+            "amount": 571.83,
+            "currency": "CAD"
+          },
+          "priceType": "commission",
+          "rateType": "standard",
+          "paymentTypes": [
+            "NUITEE_PAY"
+          ],
+          "paymentSchedule": "now"
+        }
+      ],
+      "et": 10800
+    },
+    {
+      "hotelId": "lpd02da",
+      "roomTypes": [
+        {
+          "roomTypeId": "GE4TQNZNHA2TENRZHB6E4USGJZ6DEMBSGYYTEMBSGEYDAMD4GF6FEMJRGUYHYOJTGY4DO",
+          "offerId": "AwJ2MQAAAABrFEQ7pkN1l-su1BlCWTNvyIzE_V9V-OlTokZfVXYz9hppHn26FmNUMz0EaAftbmQZbDquGxiYeGsTzpd1LdWXg2Gl661YVkTPfyCpz52yIey7PDmeCS6H4Rf7BEqgpg1pQ12pqQaS-Om41Xe7gpskJt_06dHGZl4rDa2ebIa03NofS93Q5EGAB4G13eGRnRQVOZyn_23ahM1yWqUKkDhqp0pwwQtgEqdjXFDBkVxepWpCNrK2Wz8UGJ5jhPNjzM69rD0WArjfh24ccUJlSLXhToQn9HX4Qvvgknb49h5C6Y4eEUWXznd9MPTuOssQevJpNSxSeCNs113YWwKiKqgkc-PleE1bfcTzKRmWXGS_sI8IdLqzBIx-k6xuhoA7oVt-h8XYeTmo2zqpcrNAYBVu8z1GdOecCEPcFpb8D_FQRDIAuiiLeWAUSByMTnXflJWMZCFGArfp2-N9Ey1lZnCsrIujWYHVGHG49k_fNXlEoJ8KYO2aZtFi0bspcAZtvA9R4TKyMDc-m-G8usQx0wbd6BFxSRNb8cUi1HhAIw8yx5X15UUePNF45tS7tKSvQmZRT-_lwAmvteMUaA4BZAKYmvuCeNScKERDjCHPJ1fT_L56-_PGCZf7QiWw5u51LzusRLBErqBnYu-KMB4bKSXiGURWc4hEsSH6oXr1CU_hiUZ3kwBB_4ViWiqARs5lvlUBrs_ZU9i-eg8VAZHhLvyGOJwYoXqSk63fowTpUBAunKgwnFolOcDTERtcjomyreJIo7J4NgFoBvBdb_wa5Onp2u2FvYoRXwxviU_3jG5xJg-w2x74nr4b7MCepl3Flrf7bmZBuj6JRziZ0arfYJbr2_okdSdO51HkmQSaB-pGxFtZrJyJp0c0ZgKF2ZZzef6f6hVLpp9mpnF5d_IJuHeizkaIU77nIrKhMnnpndU4zkaxWGMx2sMrZ1VfM2TcjuFekRHoxRtZhDcAqlhBfuISHXeXlkU_T3hmvbAUGjAK16kDu8VJzoTcyioATBOrAV3yndoNQNfjuP82qLpZrYaSQnRljQ62A7gl1JLdA-rig3H9Ih0wfadm-1jUg9NWEsZ72ZY67DB3In5AhL-f4mitMN1GTSwsQYOi",
+          "supplier": "nuitee",
+          "supplierId": 2,
+          "rates": [
+            {
+              "rateId": "I5MTERCNJZFFOTKNGNKEWTS2LFDVSMSUIVGUEWCHJEZUOTKOKRDUOWSTIRCVSWSTI5AVUVCDJVJFCR22KJCE2T2KK5GVKM2EJ5GVEUKHLFNEITKOJJLUOURWIRBUSWSTI5AVURCNJVFFGR2FLFMFSTKSKFDUSM2EINGVEUSHJY3EOSZTKM3UWVSKLBMVCMSCKBJEEVKDKJCDIR2KIFKECUJTGRDVCMSUIVHUYNCOIZEUOT2WJNEVAUKZKRHU6SSXI5IVSRCHJ5BFUR2RLFCESTJTKZGEMTSHINEVUWKHKVNEITKPJJMUKTKZKRJU6QSYIZKTIRCLJVJFOSCFGREFSVCTKNEVUSCILFGVEUKHJEZUIQ2NKJIUOSKZKRAU2QSRKBIVSWCZKVJFER2FGJKECN2CLJDU2M2EKFHFURCLJJEFGR2UKNJUSWSIINDU2USRI5ETGQZSJVFFGRSVLFCEKSKCKJDUCNKEIFGUERD4HEZTMLRYG56HYUSPPR6HY7CEMVWHK6DFEBJG633NFQQDCICLNFXGOICCMVSHYMBOGAYHYMBOGAYHY7BQFYYDA7BQFYYDA",
+              "occupancyNumber": 1,
+              "name": "Deluxe Room, 1 King Bed",
+              "maxOccupancy": 2,
+              "adultCount": 2,
+              "childCount": 0,
+              "childrenAges": [],
+              "boardType": "RO",
+              "boardName": "Room Only",
+              "remarks": "",
+              "priceType": "commission",
+              "commission": [
+                {
+                  "amount": 0,
+                  "currency": "CAD"
+                }
+              ],
+              "retailRate": {
+                "total": [
+                  {
+                    "amount": 936.87,
+                    "currency": "CAD"
+                  }
+                ],
+                "suggestedSellingPrice": [
+                  {
+                    "amount": 1077.4,
+                    "currency": "CAD",
+                    "source": ""
+                  }
+                ],
+                "initialPrice": [
+                  {
+                    "amount": 936.87,
+                    "currency": "CAD"
+                  }
+                ],
+                "taxesAndFees": [
+                  {
+                    "included": true,
+                    "description": "TAX",
+                    "amount": 27.68,
+                    "currency": "CAD"
+                  },
+                  {
+                    "included": true,
+                    "description": "government tax",
+                    "amount": 118.45,
+                    "currency": "CAD"
+                  }
+                ]
+              },
+              "cancellationPolicies": {
+                "cancelPolicyInfos": [],
+                "hotelRemarks": [],
+                "refundableTag": "NRFN"
+              },
+              "paymentTypes": [
+                "NUITEE_PAY"
+              ],
+              "providerCommission": {
+                "amount": 0,
+                "currency": ""
+              },
+              "perks": [],
+              "promotions": null
+            }
+          ],
+          "offerRetailRate": {
+            "amount": 936.87,
+            "currency": "CAD"
+          },
+          "suggestedSellingPrice": {
+            "amount": 1077.4,
+            "currency": "CAD",
+            "source": ""
+          },
+          "offerInitialPrice": {
+            "amount": 936.87,
+            "currency": "CAD"
+          },
+          "priceType": "commission",
+          "rateType": "package",
+          "paymentTypes": [
+            "NUITEE_PAY"
+          ],
+          "paymentSchedule": "now"
+        }
+      ],
+      "et": 10800
+    },
+    {
+      "hotelId": "lp9667c",
+      "roomTypes": [
+        {
+          "roomTypeId": "GIZTSNBNGYYTMMBWGB6E4USGJZ6FIRD4HF6FEMJRGUYHYMJQGEYDQNQ",
+          "offerId": "AwJ2MQAAAABrFEQ76SSaR2BbmTUAp05_xlJp8As2UaRhPZPHQ3OR8IoK45OfVgKl6mtmIf9gn-SrggmgQnLd6YaUPbG4eZx1Shs4kPJoYmmQGS-iDUSQpqrpyA78KLwQeaNQfWPKtToIAq63VN-3-tnOFy-ufvbTvTLTu0GuZp2O2a0s8AnHaNvf2IXW6k_2xi422eajjfxbrJ-fQb6YCJ3fzG6D8_slem95hEvSmKZ0NeGuQebADq90lfsKcZkzLZRhZcHCP9p9Hcqs-jgtQhxAkCP5BAs2RYVizp9nzsadUtVbOMDAPjjyeDcRfiPShdfDHJ8cbbyadmoYwZdr8QfFI_s4z1kxK76_YAOCtECc5m5EJaqz15l_nJxKTRB7CMHqFf-RrdwtWY_ubzEZhJmPHCXj3m7emq5T-EIT9p8SbV92LQRlKYFOvutHdMxyZ5Ermb0jQ9wo-IGXggLp3i79rYwBPM8cg8m4wgM5fO9d5L_folNscCVvXr9K58kdygKqOQPE0NEUdVxqbHIQ-ubKxPZCa2HzXv82cJFb7eBaeWqzVuAh64JZh1LAz1FmmVCEutBhPYO305yjpkyn01MJs2fJStp7eooVGcrDdCmtYP3mA87-PjU4df_5gEeNNs9go7UsvbSZVmuSl28Vwg5JYoLi1kMOPDQUGtE3cHMOVgXWOiIkTYEd1oAle3BOXfhpa3LQ3PUYo1SXh8p4Fhmgv56FZu-uB-0pqau2N_nqmkNHonCuQtLaP8pPB08gbZfsAv7Y_T0FG420ysTxu_NoviAxEB0H1_sc3zRA7jr2ClCcG4q951sVu1tVuLycvbb2BGC3TnB4bTuU4LUJGPLQIMflPOcg0UANmMEHrhAcyMrk83KrGz2jfp5n75z0zL3Fppgr9WvGzoA0ShhbMB09Hz7e08Ah863Z9GujigrrbzQn9JM5Jyegkc8qJMkFXOSbbgpFWs6Ex1jomk7PBMvYgCr-BCy9t8mO0_tE3ZZaOwX-XKiKi0z71oKfJ5emeG_zo4crXmQbSG_O-M_j9sOhy-K84slHHW7LszE=",
+          "supplier": "nuitee",
+          "supplierId": 2,
+          "rates": [
+            {
+              "rateId": "I42FURCNLJJFOTKZGNDUSTKUIRDUSWKEI5GUUU2HIEZUORKOKJNEOWSTKRGU4WSTI5ATGRCFJZJFMR2ZGJCEKTKCKNEECM2EINHFIRCHLFNFITK2KJMEOWJTIRFU2US2KBIVSU2HJVJFCR2JGNCEGTKSKJDUMNSEIVGUEU2HLFMVIRKNJJKFAUSTK42FQMSWJNHDMRKHKFGDISKOIFKUSN2CKNEUKWKFI43UEVKHKVNEIUZXIRFEWQSUKZFVGRBUI5CTGVCTJZJFKR2BLJKFCT2KKVDUCMSEI42UWWSMJJIVGR2OKJJEOWKZIRGU2QSEI5EVUVCTJZBE4R2ZLFKE2TKCK5DUENSFGRKVGR2KLI3EMSKSIQ2EQRRWIZCU2SSSI5KVSSCZJVFFCR2FLFCFCTSSIRFUUSCTI5KFGU2JLJEEGR2JLF6DCMBRGAXDQNT4PRJE67D4PR6FE33PNUWCAMJAJNUW4ZZAIJSWIIBIIFWGG33WMUUXYMBOGAYHYMBOGAYHY7BQFYYDA7BQFYYDA",
+              "occupancyNumber": 1,
+              "name": "Room, 1 King Bed (Alcove)",
+              "maxOccupancy": 2,
+              "adultCount": 2,
+              "childCount": 0,
+              "childrenAges": [],
+              "boardType": "RO",
+              "boardName": "Room Only",
+              "remarks": "",
+              "priceType": "commission",
+              "commission": [
+                {
+                  "amount": 0,
+                  "currency": "CAD"
+                }
+              ],
+              "retailRate": {
+                "total": [
+                  {
+                    "amount": 1010.86,
+                    "currency": "CAD"
+                  }
+                ],
+                "suggestedSellingPrice": [
+                  {
+                    "amount": 1162.49,
+                    "currency": "CAD",
+                    "source": ""
+                  }
+                ],
+                "initialPrice": [
+                  {
+                    "amount": 1010.86,
+                    "currency": "CAD"
+                  }
+                ],
+                "taxesAndFees": [
+                  {
+                    "included": true,
+                    "description": "Other Taxes and Fees",
+                    "amount": 193.97,
+                    "currency": "CAD"
+                  }
+                ]
+              },
+              "cancellationPolicies": {
+                "cancelPolicyInfos": [],
+                "hotelRemarks": [],
+                "refundableTag": "NRFN"
+              },
+              "paymentTypes": [
+                "NUITEE_PAY"
+              ],
+              "providerCommission": {
+                "amount": 0,
+                "currency": ""
+              },
+              "perks": [],
+              "promotions": null
+            }
+          ],
+          "offerRetailRate": {
+            "amount": 1010.86,
+            "currency": "CAD"
+          },
+          "suggestedSellingPrice": {
+            "amount": 1162.49,
+            "currency": "CAD",
+            "source": ""
+          },
+          "offerInitialPrice": {
+            "amount": 1010.86,
+            "currency": "CAD"
+          },
+          "priceType": "commission",
+          "rateType": "standard",
+          "paymentTypes": [
+            "NUITEE_PAY"
+          ],
+          "paymentSchedule": "now"
+        }
+      ],
+      "et": 10800
+    }
+  ],
+  "guestLevel": 0,
+  "sandbox": true
+}
