@@ -1,4 +1,5 @@
 import copy
+import json
 import os
 from datetime import date
 from decimal import Decimal
@@ -16,11 +17,24 @@ from hotel_agent.agent import (
     SEARCH_TOOL,
     UnderstandingFailed,
     build_system_prompt,
+    explain_hotels,
+    fallback_reason,
+    ground,
+    run_search,
     tool_choice_for,
     understand_request,
     weekend_dates,
 )
-from hotel_agent.models import AMENITIES, PREFERENCES, SearchFilters, normalize_place_name
+from hotel_agent.models import (
+    AMENITIES,
+    PREFERENCES,
+    Explanations,
+    Reason,
+    SearchFilters,
+    normalize_place_name,
+)
+from hotel_agent.providers.fixture import FixtureProvider
+from hotel_agent.ranking import rank_hotels
 
 TODAY = date(2026, 12, 3)  # a Thursday
 
@@ -121,7 +135,7 @@ def test_valid_search_returns_filters():
 def test_request_uses_the_agreed_settings():
     fake = FakeClaude([search()])
 
-    run(fake, known_areas=["Downtown", "Old Montreal"])
+    run(fake, known_areas={"Montreal": ["Downtown", "Old Montreal"]})
 
     request = fake.requests[0]
     tool_names = [tool["name"] for tool in request["tools"]]
@@ -130,7 +144,7 @@ def test_request_uses_the_agreed_settings():
     assert all(tool["strict"] for tool in request["tools"])
     assert request["tool_choice"] == {"type": "any", "disable_parallel_tool_use": True}
     assert "Thursday 2026-12-03" in request["system"]
-    assert "Downtown, Old Montreal" in request["system"]
+    assert "- Montreal: Downtown, Old Montreal" in request["system"]
 
 
 @pytest.mark.parametrize("model", ["claude-opus-5-5", "claude-sonnet-5-5"])
@@ -206,7 +220,9 @@ def test_question_goes_to_the_user_and_the_answer_comes_back():
         asked.append(question)
         return "December 11 to 13"
 
-    fake = FakeClaude([tool_call(ASK_TOOL, {"question": "Which dates?"}), search()])
+    fake = FakeClaude(
+        [tool_call(ASK_TOOL, {"missing": ["dates"], "question": "Which dates?"}), search()]
+    )
 
     filters = run(fake, ask_user=ask_user)
 
@@ -218,11 +234,31 @@ def test_question_goes_to_the_user_and_the_answer_comes_back():
 
 
 def test_too_many_questions_fails():
-    question = tool_call(ASK_TOOL, {"question": "Which city?"})
+    question = tool_call(ASK_TOOL, {"missing": ["city"], "question": "Which city?"})
     fake = FakeClaude([question] * (MAX_QUESTIONS + 1))
 
-    with pytest.raises(UnderstandingFailed, match="questions"):
+    with pytest.raises(UnderstandingFailed, match=f"more than {MAX_QUESTIONS} questions"):
         run(fake, ask_user=lambda question: "not sure")
+
+
+def test_question_with_nothing_missing_is_sent_back_as_an_error():
+    unneeded = tool_call(ASK_TOOL, {"missing": [], "question": "How many guests?"})
+    fake = FakeClaude([unneeded, search()])
+
+    filters = run(fake)  # no_questions: the user must never see this question
+
+    error = last_tool_result(fake.requests[1])
+    assert error["is_error"] is True
+    assert "nothing to ask" in error["content"]
+    assert filters.guests == 2
+
+
+def test_repeated_unneeded_questions_exhaust_the_budget():
+    unneeded = tool_call(ASK_TOOL, {"missing": [], "question": "How many guests?"})
+    fake = FakeClaude([unneeded] * 3)
+
+    with pytest.raises(UnderstandingFailed, match="did not need"):
+        run(fake)
 
 
 # --- Replies without a tool call, and early stops ---
@@ -284,6 +320,200 @@ def test_tool_schema_matches_search_filters():
     assert properties["preferences"]["items"]["enum"] == list(PREFERENCES)
 
 
+# --- Explain ---
+
+README_REQUEST = "a quiet hotel in Old Montreal under $200 with a gym for next weekend"
+README_TOP_IDS = ["mtl-001", "mtl-003", "mtl-002", "mtl-008", "mtl-017"]
+
+
+def readme_filters():
+    return SearchFilters.model_validate(VALID_SEARCH)
+
+
+def readme_ranked():
+    filters = readme_filters()
+    return rank_hotels(FixtureProvider().search(filters), filters)
+
+
+def explain_reply(pairs, stop_reason: StopReason = "end_turn"):
+    """A structured-output reply: [(hotel_id, reason), ...] as Claude's JSON text."""
+    reasons = []
+    for hotel_id, reason in pairs:
+        reasons.append({"hotel_id": hotel_id, "reason": reason})
+    return text_reply(json.dumps({"reasons": reasons}), stop_reason=stop_reason)
+
+
+def reasons_for(ids):
+    pairs = []
+    for hotel_id in ids:
+        pairs.append((hotel_id, f"Reason for {hotel_id}."))
+    return pairs
+
+
+def test_explain_request_sends_only_the_top_hotels_and_a_schema():
+    fake = FakeClaude([explain_reply(reasons_for(README_TOP_IDS))])
+
+    explain_hotels(README_REQUEST, readme_filters(), readme_ranked(), fake.create)
+
+    request = fake.requests[0]
+    prompt = request["messages"][0]["content"]
+    assert request["model"] == "claude-haiku-4-5"
+    assert "tools" not in request
+    assert request["output_config"]["format"]["type"] == "json_schema"
+    for hotel_id in README_TOP_IDS:
+        assert hotel_id in prompt
+    assert "mtl-006" not in prompt  # 6th place: not shown, so not explained
+    assert '"area_matched": false' in prompt  # mtl-008 is Downtown; Claude must be told
+    assert '"missing_preferences": []' in prompt  # all five are quiet
+
+
+def test_explain_prompt_lists_preferences_a_hotel_lacks():
+    filters = SearchFilters.model_validate(
+        dict(VALID_SEARCH, max_price_per_night=None, required_amenities=["parking"])
+    )
+    ranked = rank_hotels(FixtureProvider().search(filters), filters)
+    fake = FakeClaude([explain_reply([])])
+
+    explain_hotels("calm, with parking", filters, ranked, fake.create)
+
+    assert (
+        '"missing_preferences": [\n      "quiet"\n    ]'
+        in fake.requests[0]["messages"][0]["content"]
+    )
+
+
+def test_explain_returns_validated_reasons():
+    fake = FakeClaude([explain_reply([("mtl-001", "Quiet, with a gym.")])])
+
+    explanations = explain_hotels(README_REQUEST, readme_filters(), readme_ranked(), fake.create)
+
+    assert explanations == Explanations(
+        reasons=[Reason(hotel_id="mtl-001", reason="Quiet, with a gym.")]
+    )
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        text_reply("not json at all"),
+        text_reply('{"reasons": [{"hotel_id": "mtl-001"}]}'),  # missing "reason"
+        explain_reply(reasons_for(README_TOP_IDS), stop_reason="max_tokens"),
+        text_reply("", stop_reason="refusal"),
+    ],
+)
+def test_unusable_explanation_returns_none(reply):
+    fake = FakeClaude([reply])
+
+    assert explain_hotels(README_REQUEST, readme_filters(), readme_ranked(), fake.create) is None
+
+
+# --- Ground ---
+
+
+def result_ids(items):
+    ids = []
+    for item in items:
+        ids.append(item.ranked.hotel.id)
+    return ids
+
+
+def test_ground_keeps_the_ranking_order_even_if_claude_reorders():
+    reasons = []
+    for hotel_id, text in reasons_for(list(reversed(README_TOP_IDS))):
+        reasons.append(Reason(hotel_id=hotel_id, reason=text))
+
+    items, dropped = ground(readme_ranked(), Explanations(reasons=reasons))
+
+    assert result_ids(items) == README_TOP_IDS
+    assert items[0].reason == "Reason for mtl-001."
+    assert dropped == []
+
+
+def test_ground_drops_hotels_that_are_not_in_the_results():
+    explanations = Explanations(
+        reasons=[
+            Reason(hotel_id="mtl-999", reason="An invented hotel."),
+            Reason(hotel_id="mtl-001", reason="Real."),
+        ]
+    )
+
+    items, dropped = ground(readme_ranked(), explanations)
+
+    assert dropped == ["mtl-999"]
+    assert "mtl-999" not in result_ids(items)
+    assert len(items) == 5
+
+
+def test_ground_keeps_the_first_reason_for_a_repeated_hotel():
+    explanations = Explanations(
+        reasons=[
+            Reason(hotel_id="mtl-001", reason="First."),
+            Reason(hotel_id="mtl-001", reason="Second."),
+        ]
+    )
+
+    items, _ = ground(readme_ranked(), explanations)
+
+    assert items[0].reason == "First."
+
+
+def test_ground_fills_missing_reasons_from_the_data():
+    explanations = Explanations(reasons=[Reason(hotel_id="mtl-001", reason="Real.")])
+
+    items, _ = ground(readme_ranked(), explanations)
+
+    assert items[0].reason_source == "claude"
+    assert items[1].reason_source == "fallback"
+    assert items[1].reason == fallback_reason(items[1].ranked)
+
+
+def test_ground_with_no_explanations_uses_fallbacks_for_all():
+    items, dropped = ground(readme_ranked(), None)
+
+    assert len(items) == 5
+    assert all(item.reason_source == "fallback" for item in items)
+    assert dropped == []
+
+
+def test_fallback_reason_is_built_from_the_data():
+    top = readme_ranked()[0]  # mtl-001: quiet, Old Montreal, 4.6
+
+    assert fallback_reason(top) == "Matches: quiet; In Old Montreal; rated 4.6 out of 5."
+
+
+# --- The whole search ---
+
+
+def test_run_search_end_to_end_with_a_fake_claude():
+    fake = FakeClaude([search(), explain_reply(reasons_for(README_TOP_IDS))])
+
+    result = run_search(README_REQUEST, TODAY, fake.create, no_questions, FixtureProvider())
+
+    assert result_ids(result.items) == README_TOP_IDS
+    assert all(item.reason_source == "claude" for item in result.items)
+    assert result.items[0].ranked.hotel.name == "Maison du Port"  # from the data
+    assert result.dropped_ids == []
+    assert len(fake.requests) == 2
+
+
+def test_run_search_still_succeeds_when_the_explanation_fails():
+    fake = FakeClaude([search(), text_reply("not json")])
+
+    result = run_search(README_REQUEST, TODAY, fake.create, no_questions, FixtureProvider())
+
+    assert result_ids(result.items) == README_TOP_IDS
+    assert all(item.reason_source == "fallback" for item in result.items)
+
+
+def test_no_matching_hotels_means_no_explain_call():
+    fake = FakeClaude([search(max_price_per_night=50)])
+
+    result = run_search(README_REQUEST, TODAY, fake.create, no_questions, FixtureProvider())
+
+    assert result.items == []
+    assert len(fake.requests) == 1  # only the understand call
+
+
 # --- Live: real Claude calls. Run with `uv run --env-file .env pytest -m live` ---
 
 needs_key = pytest.mark.skipif(
@@ -302,7 +532,7 @@ def test_live_readme_example():
         TODAY,
         client.messages.create,
         no_questions,
-        known_areas=["Downtown", "Griffintown", "Old Montreal", "Plateau Mont-Royal"],
+        known_areas=FixtureProvider().areas_by_city(),
     )
 
     assert normalize_place_name(filters.city) == "montreal"
@@ -332,3 +562,26 @@ def test_live_missing_dates_asks_a_question():
 
     assert len(asked) >= 1
     assert (filters.check_in, filters.check_out) == (date(2026, 12, 11), date(2026, 12, 13))
+
+
+@pytest.mark.live
+@needs_key
+def test_live_full_search():
+    import anthropic
+
+    client = anthropic.Anthropic()
+    provider = FixtureProvider()
+    result = run_search(
+        README_REQUEST,
+        TODAY,
+        client.messages.create,
+        no_questions,
+        provider,
+        known_areas=provider.areas_by_city(),
+    )
+
+    assert result_ids(result.items) == README_TOP_IDS
+    assert result.dropped_ids == []
+    for item in result.items:
+        assert item.reason_source == "claude"
+        assert item.reason

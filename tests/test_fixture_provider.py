@@ -68,12 +68,13 @@ def test_search_keeps_only_the_requested_city(tmp_path):
     assert found_ids == ["m1", "m2"]
 
 
-def test_areas_are_distinct_and_sorted():
-    areas = FixtureProvider().areas()
+def test_areas_are_grouped_by_city_distinct_and_sorted():
+    areas = FixtureProvider().areas_by_city()
 
-    assert areas == sorted(set(areas))
-    assert "Old Montreal" in areas
-    assert len(areas) == 7
+    assert list(areas) == ["Montreal"]
+    assert areas["Montreal"] == sorted(set(areas["Montreal"]))
+    assert "Old Montreal" in areas["Montreal"]
+    assert len(areas["Montreal"]) == 7
 
 
 def test_unknown_city_returns_nothing():

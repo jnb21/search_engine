@@ -4,23 +4,39 @@ Describe the stay you want in plain language, and an AI agent finds a few hotels
 
 The project only finds hotels. It does not book: once you like a hotel, you book it wherever you choose.
 
-> **Status:** stages 1–3 of 7 done: data models, validation, the local hotel dataset and its provider,
-> deterministic filtering and ranking, and the agent loop that turns a request into validated filters
-> (or asks a question). Explanations and the CLI arrive in stage 4.
+> **Status:** stages 1–4 of 7 done. `hotel-search` runs the full search end to end on the local
+> Montreal dataset: understand, search, rank, explain, ground. LiteAPI data arrives in stage 5.
 
 ## Example
 
+Real output from the local dataset (`--today` fixes the date so the demo is reproducible):
+
 ```
-$ hotel-search "a quiet hotel in Old Montreal under $200 with a gym for next weekend"
+$ hotel-search --today 2026-12-03 'a quiet hotel in Old Montreal under $200 with a gym for next weekend'
 
 Searching: Montreal (Old Montreal) · Dec 11–13 · ≤ 200 CAD/night · gym · prefers quiet
 
-1. Hôtel Exemple — 179 CAD/night · ★ 4.6 · gym, wifi
-   Tucked on a side street away from the Place Jacques-Cartier crowds, with an on-site gym.
-2. ...
+1. Maison du Port — 179.00 CAD/night · ★ 4.6 · gym, wifi, breakfast
+   Stone-walled rooms on a quiet side street in Old Montreal with gym and fitness facilities.
+2. Auberge des Remparts — 165.00 CAD/night · ★ 4.4 · gym, wifi
+   Restored historic building in Old Montreal offering quiet surroundings and basement gym.
+3. Hotel Cour Saint-Paul — 200.00 CAD/night · ★ 4.4 · gym, wifi, bar
+   Old Montreal hotel with inner courtyard design providing quiet rooms and on-site gym.
+4. Tour Peel Suites — 175.00 CAD/night · ★ 4.5 · gym, wifi, kitchen
+   Soundproofed suites with 24-hour gym, though located in Downtown rather than Old Montreal.
+5. Lofts du Canal — 199.00 CAD/night · ★ 4.5 · gym, kitchen, wifi, air_conditioning
+   Quiet canal-facing lofts with gym, but situated in Griffintown outside Old Montreal.
 ```
 
-The example above is illustrative. Real output will come from the data layer.
+The first line of each hotel (name, price, rating, amenities) is printed from the data; only the
+sentence under it is written by Claude. If the city or dates are missing, it asks first:
+
+```
+$ hotel-search 'somewhere calm in vieux-montréal with parking'
+
+When would you like to check in and check out?
+> December 11 to 13
+```
 
 ## Design rule
 
@@ -232,8 +248,11 @@ and load it with `--env-file`:
 
 ```bash
 cp .env.example .env
+uv run --env-file .env hotel-search 'a quiet hotel in Old Montreal under $200 with a gym for next weekend'
 uv run --env-file .env pytest -m live   # real Claude calls; about $0.01 per run
 ```
+
+A search makes two Claude calls (understand, explain) and costs about $0.004 with Haiku 4.5.
 
 ## Roadmap
 
@@ -241,7 +260,7 @@ uv run --env-file .env pytest -m live   # real Claude calls; about $0.01 per run
 - [x] Stage 1: project skeleton, models, fixture dataset, provider interface, tests
 - [x] Stage 2: deterministic filtering and ranking, with unit tests
 - [x] Stage 3: agent loop (tool call → validate → retry → clarify)
-- [ ] Stage 4: explanations, grounding check, CLI output
+- [x] Stage 4: explanations, grounding check, CLI output
 - [ ] Stage 5: LiteAPI provider; real searches use live data from here on
 - [ ] Stage 6: eval set, runner and eval judge on the fixture data, with a recorded baseline
 - [ ] Stage 7: attribute tagger, so soft preferences such as "quiet" work on LiteAPI hotels
