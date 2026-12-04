@@ -42,7 +42,7 @@ user text
 2. Validate (code) ───► Pydantic model; errors go back to the LLM to fix (at most 2 retries)
    │
    ▼
-3. Retrieve (code) ───► HotelProvider: fixture dataset or LiteAPI sandbox
+3. Retrieve (code) ───► HotelProvider: LiteAPI for real searches, a local file for tests and evals
    │
    ▼
 4. Filter + rank (code) ► hard constraints, then a deterministic score
@@ -126,8 +126,8 @@ cost and risk. Most roles are plain code or a single LLM call, not a separate ag
 | 4 | Grounding check | Drops any hotel id that is not in the results | Code | Stage 4 |
 | 5 | Clarifier | Asks a question when the city or dates are missing | LLM, same call as rank 1 | Stage 3 |
 | 6 | Explainer | Writes a one-sentence reason for each top hotel | LLM, one structured-output call | Stage 4 |
-| 7 | Eval judge | Grades whether each reason is supported by the hotel's data | LLM, during evals only | Stage 5 |
-| 8 | Attribute tagger | Tags hotels with soft traits such as "quiet" from their descriptions, ahead of time, so ranking stays deterministic | LLM, offline | With stage 6 |
+| 7 | Eval judge | Grades whether each reason is supported by the hotel's data | LLM, during evals only | Stage 6 |
+| 8 | Attribute tagger | Tags hotels with soft traits such as "quiet" from their descriptions, ahead of time, so ranking stays deterministic | LLM, offline | Stage 7 |
 | 9 | Refinement | Handles follow-ups such as "cheaper" or "closer to the metro" by adjusting the last search | LLM, multi-turn | Stretch |
 | 10 | Review summarizer | Summarizes guest reviews for each top hotel | LLM | Later, if the provider returns reviews |
 | 11 | LLM planner | Lets Claude choose the order of steps | — | Not planned: swaps exact code for guesses, and with only search and clarify there is nothing to route |
@@ -137,12 +137,25 @@ cost and risk. Most roles are plain code or a single LLM call, not a separate ag
 
 ## Data layer
 
-| Provider | Source | Used for |
-|---|---|---|
-| `FixtureProvider` | Hand-built JSON dataset of ~30 Montreal hotels | Tests, evals, offline demos (deterministic) |
-| `LiteAPIProvider` | [LiteAPI](https://www.liteapi.travel/) sandbox | Realistic data behind the same interface |
+Hotel data comes from [LiteAPI](https://www.liteapi.travel/). A local file stays alongside it for tests and evals.
 
-Swapping providers needs no change to the agent, because both implement the same interface.
+| Provider | Source | Used for | From |
+|---|---|---|---|
+| `LiteAPIProvider` | LiteAPI sandbox | Real searches | Stage 5 |
+| `FixtureProvider` | Hand-built JSON dataset of ~30 Montreal hotels | Tests, evals, offline demos | Stage 1 |
+
+Both implement the same `HotelProvider` interface, so the agent does not change when the provider does.
+
+The local file is kept for two reasons:
+
+- **Evals need data that does not change.** Live prices and availability move every day, so on live data a lower
+  score could mean a hotel sold out rather than a worse agent. On fixed data, a score change comes from your change.
+- **Stages 1–4 and the tests need no LiteAPI key or network**, and spend no API calls.
+
+`liteapi.py` translates LiteAPI's data into the `Hotel` model: it maps LiteAPI's amenity names onto the project's
+word list and returns prices in the requested currency. Soft traits such as "quiet" are not standard hotel fields,
+so until the attribute tagger arrives in stage 7, preferences do not change the ranking of LiteAPI hotels. Hotels in the local
+file carry hand-written tags.
 
 ## Evaluation
 
@@ -172,10 +185,10 @@ src/hotel_agent/
   providers/
     base.py         # HotelProvider interface
     fixture.py      # local JSON dataset
-    liteapi.py      # stage 6: LiteAPI sandbox client
+    liteapi.py      # stage 5: LiteAPI client, the source for real searches
 offline/
-  tag_hotels.py     # with stage 6: tags hotels from their descriptions
-data/hotels.json    # fixture dataset
+  tag_hotels.py     # stage 7: tags hotels from their descriptions
+data/hotels.json    # fixture dataset for tests and evals
 evals/
   queries.jsonl     # test queries with expected results
   run_eval.py       # eval runner and metrics
@@ -185,7 +198,7 @@ pyproject.toml
 .env.example        # names the keys you need, with no values
 ```
 
-Stages 1–5 need about 20 files, counting the empty `__init__.py` files and the tests; the later items add 4.
+About 25 files in all, counting the empty `__init__.py` files and the tests.
 
 ## Tech stack
 
@@ -200,7 +213,7 @@ Stages 1–5 need about 20 files, counting the empty `__init__.py` files and the
 Coming in stage 1. You will need:
 
 - [uv](https://docs.astral.sh/uv/) installed
-- A `.env` file (never committed) with `ANTHROPIC_API_KEY` and, for the LiteAPI provider, `LITEAPI_KEY`
+- A `.env` file (never committed) with `ANTHROPIC_API_KEY` (from stage 3) and `LITEAPI_KEY` (from stage 5)
 
 ## Roadmap
 
@@ -209,7 +222,8 @@ Coming in stage 1. You will need:
 - [ ] Stage 2: deterministic filtering and ranking, with unit tests
 - [ ] Stage 3: agent loop (tool call → validate → retry → clarify)
 - [ ] Stage 4: explanations, grounding check, CLI output
-- [ ] Stage 5: eval set, runner and eval judge, with a recorded baseline
-- [ ] Stage 6: LiteAPI sandbox provider and the attribute tagger
+- [ ] Stage 5: LiteAPI provider; real searches use live data from here on
+- [ ] Stage 6: eval set, runner and eval judge on the fixture data, with a recorded baseline
+- [ ] Stage 7: attribute tagger, so soft preferences such as "quiet" work on LiteAPI hotels
 - [ ] Later: follow-up searches, review summaries
 - [ ] Stretch: HTTP API and a small web UI
