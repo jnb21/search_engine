@@ -218,16 +218,18 @@ Requirements with no matching amenity word (e.g. an EV charger) are shown as a n
 local Montreal data, twice each, with today fixed to 2026-12-03. Fixed data means a score change comes from a
 change in the agent, not from prices or availability moving.
 
-| Metric | Baseline (Haiku 4.5) | How it is graded |
-|---|---|---|
-| **pass** | **90.5%** | All checks below, plus the expected outcome and hotels |
-| filters | 95.2% | Code: Claude's filters against the case's expected fields |
-| clarify | 95.2% | Code: asked a question if and only if needed |
-| constraints | 100% | Code: every hotel shown meets the expected budget and amenities, read from the data |
-| grounding | 100% | Code: no invented hotel, nothing cited outside the results |
-| **faithful** | **77.0%** | Judge (Sonnet 5.5): share of reasons fully supported by the hotel's data |
+| Metric | Baseline | **v1 (fixes)** | How it is graded |
+|---|---|---|---|
+| **pass** | **90.5%** | **100%** | All checks below, plus the expected outcome and hotels |
+| filters | 95.2% | 100% | Code: Claude's filters against the case's expected fields |
+| clarify | 95.2% | 100% | Code: asked a question if and only if needed |
+| constraints | 100% | 100% | Code: every hotel shown meets the expected budget and amenities, read from the data |
+| grounding | 100% | 100% | Code: no invented hotel, nothing cited outside the results |
+| **faithful** | **77.0%** | **91.3%** | Judge (Sonnet 5.5): share of reasons fully supported by the hotel's data |
 
-Details, failures and history are in [`evals/BASELINE.md`](evals/BASELINE.md). A full run costs about $0.48.
+Both on Haiku 4.5. v1 fixed the 4 problems the baseline found (an empty-area bug, "$" read as USD, unnecessary
+questions, overclaims in reasons); the faithfulness gain is +16 points, beyond the noise. Details in
+[`evals/BASELINE.md`](evals/BASELINE.md). A full run costs about $0.48.
 
 How the eval is kept honest:
 

@@ -41,6 +41,31 @@ Per run: median **$0.013** (judge included) and **5.6 s**, 2 Claude calls; 10 qu
    (10 times, one hotel); "free internet" (the data says wifi); prices stated when the request has a total
    budget; "breakfast/valet included"; small embellishments ("boutique", "premium").
 
+## v1: the fixes (2026-12-04)
+
+Same harness (`e70033653b0f`), same cases, same judge; only the agent changed. 42 runs, 0 errors, $0.48, 81 s.
+
+| Metric | Baseline | **v1** |
+|---|---|---|
+| **pass** | 90.5% | **100%** (42/42) |
+| filters | 95.2% | **100%** |
+| clarify | 95.2% | **100%** |
+| constraints | 100% | 100% |
+| grounding | 100% | 100% |
+| **faithful** | 77.0% | **91.3%** |
+
+- **All 4 failures fixed, in both runs:** c10 empty area, c04 "$" as USD, c07 year question, c16 confirmation question.
+- **The faithfulness gain is beyond the noise:** compared case by case (19 cases judged in both), 11 improved, 2 got worse,
+  6 stayed the same; mean +16.3 points, paired 95% interval ±12.6.
+- **No regressions:** reasons are not vaguer (median 13 -> 14 words); cost $0.481 -> $0.483; median latency 5.6 -> 5.9 s;
+  questions 10 -> 6 in total (fewer unnecessary ones; every must-ask case still asks).
+- **What changed:** an empty `area` becomes `None` and an empty `city` is a validation error (code); prompt rules for "$" as
+  the local currency, dates without a year, and no confirmation questions; explanation rules to describe a hotel in its
+  record's own words (no "soundproof", "free internet", "included"), with no numbers even when the budget is a total.
+- **Still open (13 judge objections):** mostly borderline ("not designed for families" for a hotel that just lacks the tag,
+  "wheelchair accessible" for "accessible, step-free"); a few real ("indoor" pool, EV charging "not available" when it is
+  only not listed).
+
 ## Known eval noise
 
 - About 2 of the 34 judge objections are the judge listing a non-issue ("no issue except none"), about 1 point.
