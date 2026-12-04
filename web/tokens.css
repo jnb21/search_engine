@@ -28,9 +28,9 @@
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  --t-h1: clamp(28px, 2.2vw + 18px, 40px); /* the page heading, once */
-  --t-h2: 22px; /* section headings: results, how it works */
-  --t-card: 18px; /* hotel name */
+  --t-h1: clamp(32px, 2.6vw + 18px, 44px); /* the page heading, once */
+  --t-h2: clamp(24px, 0.5vw + 21px, 26px); /* section headings: how it works, the question */
+  --t-card: 20px; /* hotel name: 1.25x body */
   --t-body: 16px; /* anything people read: never smaller */
   --t-small: 14px; /* meta: price line, amenities */
   --t-label: 13px; /* labels and chips: the floor, nothing smaller */

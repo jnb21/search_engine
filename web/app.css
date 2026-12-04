@@ -21,6 +21,21 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+}
+
+textarea,
+input {
+  caret-color: var(--accent);
+}
+
+.card__meta,
+.understood__text {
+  font-variant-numeric: tabular-nums;
+}
+
 h1,
 h2,
 h3 {
@@ -33,6 +48,7 @@ h3 {
 
 p {
   margin: 0;
+  text-wrap: pretty; /* no single-word last lines */
 }
 
 [hidden] {
@@ -197,6 +213,7 @@ main {
 
 .search h1 {
   font-size: var(--t-h1);
+  text-wrap: balance;
 }
 
 /* Two sentences, two lines: the second in the muted colour, its own sentence. */
@@ -424,18 +441,12 @@ main {
   border-radius: var(--r-md);
 }
 
-.question__label {
-  font-size: var(--t-label);
-  font-weight: var(--w-medium);
-  color: var(--accent-text);
-}
-
 .question__text {
-  margin-top: var(--s-1);
   font-family: var(--font-display);
   font-weight: var(--w-display);
   font-size: var(--t-card);
   letter-spacing: var(--tracking-display);
+  text-wrap: balance;
 }
 
 .question__form {
@@ -654,7 +665,7 @@ main {
 
 .who {
   justify-self: start;
-  font-family: var(--font-mono);
+  font-weight: var(--w-medium);
   font-size: var(--t-label);
   color: var(--muted);
   border: 1px solid var(--border);

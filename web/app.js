@@ -193,7 +193,7 @@ function hotelCard(hotel, index, requestedArea) {
   price.className = "card__price";
   price.textContent = `${formatPrice(hotel.price_per_night, hotel.currency)} / night`;
   const rating = document.createElement("span");
-  rating.textContent = hotel.rating === null ? "Unrated" : `★ ${hotel.rating}`;
+  rating.textContent = hotel.rating === null ? "Unrated" : `Rating ${hotel.rating}/5`;
   meta.append(price, rating);
   if (hotel.distance_km !== null && requestedArea) {
     const distance = document.createElement("span");
