@@ -1,13 +1,18 @@
-"""The agent loop: turn a plain-language request into validated SearchFilters.
+"""The agent: understand the request, search, rank, explain, ground.
 
-Code fixes the order of steps. Claude makes one choice per reply: call search_hotels when the
-city and dates are known, or ask_clarifying_question when they are not. Code validates every
-search_hotels call and sends errors back for Claude to fix, at most MAX_VALIDATION_RETRIES times.
+Code fixes the order of steps. Claude is called twice:
+1. Understand: Claude makes one choice per reply, calling search_hotels when the city and dates
+   are known or ask_clarifying_question when they are not. Code validates every search_hotels
+   call and sends errors back for Claude to fix, at most MAX_VALIDATION_RETRIES times.
+2. Explain: a separate call where Claude writes one sentence per top-ranked hotel.
+Everything between and after (search, ranking, grounding) is plain code.
 """
 
+import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from anthropic.types import (
     Message,
@@ -19,7 +24,9 @@ from anthropic.types import (
 )
 from pydantic import ValidationError
 
-from hotel_agent.models import AMENITIES, PREFERENCES, SearchFilters
+from hotel_agent.models import AMENITIES, PREFERENCES, Explanations, SearchFilters
+from hotel_agent.providers.base import HotelProvider
+from hotel_agent.ranking import RankedHotel, rank_hotels
 from hotel_agent.validation import check_filters
 
 MODEL = "claude-haiku-4-5"
@@ -89,17 +96,32 @@ SEARCH_HOTELS: ToolParam = {
     "input_schema": SEARCH_HOTELS_SCHEMA,
 }
 
+# `missing` can only name the city or the dates, so a question about anything else (guests,
+# budget) has nothing valid to point to. Measured on Haiku 4.5 before this field existed: 3 of 5
+# fully specified README requests got an unnecessary "How many guests?".
 ASK_CLARIFYING_QUESTION: ToolParam = {
     "name": ASK_TOOL,
     "description": "Ask the user one short question when the city or the dates are missing.",
     "strict": True,
     "input_schema": {
         "type": "object",
-        "properties": {"question": {"type": "string"}},
-        "required": ["question"],
+        "properties": {
+            "missing": {
+                "type": "array",
+                "items": {"type": "string", "enum": ["city", "dates"]},
+                "description": "What the request lacks: the city, the dates, or both.",
+            },
+            "question": {"type": "string"},
+        },
+        "required": ["missing", "question"],
         "additionalProperties": False,
     },
 }
+
+NOTHING_MISSING = (
+    f"The city and the dates are known, so there is nothing to ask. Call {SEARCH_TOOL}, using the "
+    "defaults for anything else."
+)
 
 TOOLS: list[ToolParam] = [SEARCH_HOTELS, ASK_CLARIFYING_QUESTION]
 
@@ -145,7 +167,7 @@ def weekend_dates(today: date) -> tuple[tuple[date, date], tuple[date, date]]:
     return this_weekend, next_weekend
 
 
-def build_system_prompt(today: date, known_areas: list[str] | None = None) -> str:
+def build_system_prompt(today: date, known_areas: dict[str, list[str]] | None = None) -> str:
     this_weekend, next_weekend = weekend_dates(today)
     lines = [
         "You turn a hotel request into search filters for a hotel search engine.",
@@ -171,10 +193,17 @@ def build_system_prompt(today: date, known_areas: list[str] | None = None) -> st
         f"- If {SEARCH_TOOL} returns an error, fix every problem it lists and call it again.",
     ]
     if known_areas:
+        # Measured: with a flat list of area names, 3 of 5 requests naming only "Old Montreal"
+        # got a question confirming the city. Stating each area's city removes that doubt.
         lines.append(
-            "- If the user names a neighbourhood, set area to the matching name from this list, "
-            "translating if needed: " + ", ".join(known_areas) + "."
+            "- If the user names a neighbourhood from the list below, set area to its name from "
+            "the list (translating if needed, e.g. Vieux-Montréal -> Old Montreal) and set city "
+            "to the city it is listed under. The city is then known: do not ask for it."
         )
+        lines.append("")
+        lines.append("Known neighbourhoods, by city:")
+        for city, areas in known_areas.items():
+            lines.append(f"- {city}: " + ", ".join(areas))
     return "\n".join(lines)
 
 
@@ -183,7 +212,7 @@ def understand_request(
     today: date,
     create_message: Callable[..., Message],
     ask_user: Callable[[str], str],
-    known_areas: list[str] | None = None,
+    known_areas: dict[str, list[str]] | None = None,
     model: str = MODEL,
 ) -> SearchFilters:
     """Run the loop until Claude produces valid filters, or raise UnderstandingFailed.
@@ -222,6 +251,16 @@ def understand_request(
             if failed_attempts > MAX_VALIDATION_RETRIES:
                 raise UnderstandingFailed("Claude did not call a tool.")
             messages.append({"role": "user", "content": NUDGE})
+            continue
+
+        if tool_call.name == ASK_TOOL and not tool_call.input.get("missing"):
+            # A question that names nothing missing is unnecessary; send it back as an error.
+            failed_attempts += 1
+            if failed_attempts > MAX_VALIDATION_RETRIES:
+                raise UnderstandingFailed("Claude kept asking questions it did not need.")
+            messages.append(
+                {"role": "user", "content": [_tool_result(tool_call, NOTHING_MISSING, True)]}
+            )
             continue
 
         if tool_call.name == ASK_TOOL:
@@ -282,3 +321,188 @@ def _validate(tool_input: object, today: date) -> tuple[SearchFilters | None, li
     if errors:
         return None, errors
     return filters, []
+
+
+# --- Step 5: explain ---
+
+EXPLAIN_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "reasons": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"hotel_id": {"type": "string"}, "reason": {"type": "string"}},
+                "required": ["hotel_id", "reason"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["reasons"],
+    "additionalProperties": False,
+}
+
+EXPLAIN_SYSTEM = (
+    "You explain hotel search results. For each hotel you are given, write one short sentence "
+    "(under 30 words) on why it fits the user's request.\n"
+    "Rules:\n"
+    "- Use only facts in that hotel's record. Do not invent amenities, views, distances or "
+    "prices.\n"
+    "- Do not mention the price, the rating or any number: they are printed next to your "
+    "sentence from the data. Say what makes the hotel fit instead.\n"
+    "- Be honest: if area_matched is false, say the hotel is in a different area.\n"
+    "- missing_preferences lists what the user wanted that this hotel does not have. Never "
+    "describe the hotel with a missing preference or a synonym of it (for quiet: calm, "
+    "peaceful, tranquil). You may say plainly that it lacks it.\n"
+    "- Return exactly one reason per hotel, using its hotel_id."
+)
+
+
+def build_explain_prompt(request: str, filters: SearchFilters, ranked: list[RankedHotel]) -> str:
+    """The user message for the explain call: the request, the filters and the top hotels only."""
+    hotels = []
+    for item in ranked:
+        hotel = item.hotel
+        # Code states what is missing, so Claude does not have to infer it. Measured before
+        # this field: 4 of 20 reasons for non-quiet hotels still called them calm or peaceful.
+        missing_preferences = []
+        for preference in filters.preferences:
+            if preference not in item.matched_preferences and preference not in missing_preferences:
+                missing_preferences.append(preference)
+        hotels.append(
+            {
+                "hotel_id": hotel.id,
+                "name": hotel.name,
+                "area": hotel.area,
+                "price_per_night": f"{hotel.price_per_night} {hotel.currency}",
+                "rating": hotel.rating,
+                "amenities": hotel.amenities,
+                "tags": hotel.tags,
+                "description": hotel.description,
+                "matched_preferences": item.matched_preferences,
+                "missing_preferences": missing_preferences,
+                "area_matched": item.area_matched,
+            }
+        )
+    return (
+        f"User request: {request}\n\n"
+        f"Search filters: {filters.model_dump_json()}\n\n"
+        f"Hotels, best first:\n{json.dumps(hotels, indent=2, ensure_ascii=False)}"
+    )
+
+
+def explain_hotels(
+    request: str,
+    filters: SearchFilters,
+    ranked: list[RankedHotel],
+    create_message: Callable[..., Message],
+    model: str = MODEL,
+) -> Explanations | None:
+    """One structured-output call. Returns None if Claude's answer cannot be used.
+
+    None is not an error for the search: grounding then fills in reasons written by code.
+    """
+    response = create_message(
+        model=model,
+        max_tokens=MAX_TOKENS,
+        system=EXPLAIN_SYSTEM,
+        messages=[{"role": "user", "content": build_explain_prompt(request, filters, ranked)}],
+        output_config={"format": {"type": "json_schema", "schema": EXPLAIN_SCHEMA}},
+    )
+    if response.stop_reason != "end_turn":
+        return None
+
+    for block in response.content:
+        if block.type == "text":
+            try:
+                return Explanations.model_validate_json(block.text)
+            except ValidationError:
+                return None
+    return None
+
+
+# --- Step 6: ground ---
+
+ReasonSource = Literal["claude", "fallback"]
+
+
+@dataclass(frozen=True)
+class SearchResultItem:
+    """One hotel to show. Name, price and amenities come from `ranked.hotel`, never from Claude."""
+
+    ranked: RankedHotel
+    reason: str
+    reason_source: ReasonSource
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    filters: SearchFilters
+    items: list[SearchResultItem]
+    # Hotel ids Claude returned that were not in the results. Should be empty; evals count it.
+    dropped_ids: list[str]
+
+
+def fallback_reason(item: RankedHotel) -> str:
+    """A reason written by code from the data, used when Claude's reason is missing."""
+    hotel = item.hotel
+    parts = []
+    if item.matched_preferences:
+        parts.append("Matches: " + ", ".join(item.matched_preferences))
+    parts.append(f"In {hotel.area}")
+    parts.append(f"rated {hotel.rating} out of 5")
+    return "; ".join(parts) + "."
+
+
+def ground(
+    ranked: list[RankedHotel], explanations: Explanations | None
+) -> tuple[list[SearchResultItem], list[str]]:
+    """Attach reasons to the ranked hotels. Keeps the ranking's order; drops unknown ids."""
+    ranked_ids = set()
+    for item in ranked:
+        ranked_ids.add(item.hotel.id)
+
+    reasons_by_id: dict[str, str] = {}
+    dropped_ids = []
+    if explanations is not None:
+        for reason in explanations.reasons:
+            if reason.hotel_id not in ranked_ids:
+                dropped_ids.append(reason.hotel_id)
+            elif reason.hotel_id not in reasons_by_id:
+                # First reason wins if Claude repeats a hotel.
+                reasons_by_id[reason.hotel_id] = reason.reason
+
+    items = []
+    for item in ranked:
+        text = reasons_by_id.get(item.hotel.id, "").strip()
+        if text:
+            items.append(SearchResultItem(item, text, "claude"))
+        else:
+            items.append(SearchResultItem(item, fallback_reason(item), "fallback"))
+    return items, dropped_ids
+
+
+# --- The whole search ---
+
+
+def run_search(
+    request: str,
+    today: date,
+    create_message: Callable[..., Message],
+    ask_user: Callable[[str], str],
+    provider: HotelProvider,
+    known_areas: dict[str, list[str]] | None = None,
+    model: str = MODEL,
+) -> SearchResult:
+    """Understand → search → rank → explain → ground. Code decides the order."""
+    filters = understand_request(request, today, create_message, ask_user, known_areas, model)
+    hotels = provider.search(filters)
+    ranked = rank_hotels(hotels, filters)
+
+    if not ranked:
+        # Nothing to explain, so no second Claude call.
+        return SearchResult(filters=filters, items=[], dropped_ids=[])
+
+    explanations = explain_hotels(request, filters, ranked, create_message, model)
+    items, dropped_ids = ground(ranked, explanations)
+    return SearchResult(filters=filters, items=items, dropped_ids=dropped_ids)

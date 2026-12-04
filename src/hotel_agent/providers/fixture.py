@@ -23,12 +23,19 @@ class FixtureProvider:
     def __init__(self, path: Path = DEFAULT_PATH) -> None:
         self._hotels = _load_hotels(path)
 
-    def areas(self) -> list[str]:
-        """Distinct area names in the dataset, for the system prompt. Not part of HotelProvider."""
-        names = set()
+    def areas_by_city(self) -> dict[str, list[str]]:
+        """Area names grouped by city, for the system prompt. Not part of HotelProvider.
+
+        Grouping by city tells Claude that naming "Old Montreal" also names the city.
+        """
+        areas: dict[str, set[str]] = {}
         for hotel in self._hotels:
-            names.add(hotel.area)
-        return sorted(names)
+            areas.setdefault(hotel.city, set()).add(hotel.area)
+
+        result = {}
+        for city in sorted(areas):
+            result[city] = sorted(areas[city])
+        return result
 
     def search(self, filters: SearchFilters) -> list[Hotel]:
         if filters.currency != FIXTURE_CURRENCY:

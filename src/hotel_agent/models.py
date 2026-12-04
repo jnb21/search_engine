@@ -95,3 +95,20 @@ class Hotel(BaseModel):
     amenities: list[Amenity]
     tags: list[Preference] = Field(default_factory=list)
     description: str
+
+
+class Reason(BaseModel):
+    """Claude's one-sentence reason for one hotel. Only `reason` is ever shown as LLM text."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hotel_id: str
+    reason: str
+
+
+class Explanations(BaseModel):
+    """The explain call's structured output: one Reason per top hotel."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reasons: list[Reason]
