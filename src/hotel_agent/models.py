@@ -1,0 +1,79 @@
+"""Data contracts shared by every step: search filters, hotels and the word lists.
+
+Models check shape (types, allowed words, formats). Rules that compare values, such as
+check-out after check-in, live in validation.py.
+"""
+
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Literal, get_args
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+# Fixed word lists. Claude may only pick from these, so the ranker can always match them.
+Amenity = Literal[
+    "gym",
+    "pool",
+    "spa",
+    "wifi",
+    "parking",
+    "breakfast",
+    "restaurant",
+    "bar",
+    "pet_friendly",
+    "accessible",
+    "kitchen",
+    "air_conditioning",
+]
+
+Preference = Literal[
+    "quiet",
+    "romantic",
+    "family_friendly",
+    "business",
+    "luxury",
+    "budget_friendly",
+    "historic",
+    "modern",
+    "near_transit",
+    "nightlife",
+]
+
+AMENITIES: tuple[str, ...] = get_args(Amenity)
+PREFERENCES: tuple[str, ...] = get_args(Preference)
+
+# ISO 4217 code such as "CAD" or "USD".
+CurrencyCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
+
+
+class SearchFilters(BaseModel):
+    """What the user asked for, as structured filters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    city: str
+    area: str | None = None
+    check_in: date
+    check_out: date
+    guests: int = 2
+    max_price_per_night: Decimal | None = None
+    currency: CurrencyCode
+    required_amenities: list[Amenity] = Field(default_factory=list)
+    preferences: list[Preference] = Field(default_factory=list)
+
+
+class Hotel(BaseModel):
+    """One hotel as returned by a provider. Everything shown to the user comes from here."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    city: str
+    area: str
+    price_per_night: Decimal
+    currency: CurrencyCode
+    rating: float = Field(ge=0, le=5)
+    amenities: list[Amenity]
+    tags: list[Preference] = Field(default_factory=list)
+    description: str

@@ -4,7 +4,8 @@ Describe the stay you want in plain language, and an AI agent finds a few hotels
 
 The project only finds hotels. It does not book: once you like a hotel, you book it wherever you choose.
 
-> **Status:** design stage. This README records how the system will work; no code exists yet.
+> **Status:** stage 1 of 7 done: data models, validation, the local hotel dataset and its provider, with tests.
+> No Claude calls yet; they arrive in stage 3.
 
 ## Example
 
@@ -205,20 +206,28 @@ About 25 files in all, counting the empty `__init__.py` files and the tests.
 - Python, managed with [uv](https://docs.astral.sh/uv/) and `pyproject.toml`
 - [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): Claude Haiku 4.5 (`claude-haiku-4-5`)
   for tool calling and structured output, chosen for low cost and latency so evals can run often
-- Pydantic for validation, pytest for tests, ruff for linting
+- Pydantic for validation, pytest for tests, ruff for linting and formatting, pyright for type checking
 - Code style: readable over short. Dense one-line comprehensions are written as plain loops.
 
 ## Setup
 
-Coming in stage 1. You will need:
+You need [uv](https://docs.astral.sh/uv/) installed. It installs the right Python version for you.
 
-- [uv](https://docs.astral.sh/uv/) installed
-- A `.env` file (never committed) with `ANTHROPIC_API_KEY` (from stage 3) and `LITEAPI_KEY` (from stage 5)
+```bash
+uv sync                      # create .venv and install dependencies from uv.lock
+uv run pytest                # run the tests
+uv run ruff check .          # lint
+uv run ruff format --check . # check formatting (drop --check to apply it)
+uv run pyright               # type check
+```
+
+API keys are not needed yet. From stage 3, copy `.env.example` to `.env` (never committed) and fill in
+`ANTHROPIC_API_KEY`; from stage 5, also `LITEAPI_KEY`.
 
 ## Roadmap
 
 - [x] Design and README
-- [ ] Stage 1: project skeleton, models, fixture dataset, provider interface, tests
+- [x] Stage 1: project skeleton, models, fixture dataset, provider interface, tests
 - [ ] Stage 2: deterministic filtering and ranking, with unit tests
 - [ ] Stage 3: agent loop (tool call → validate → retry → clarify)
 - [ ] Stage 4: explanations, grounding check, CLI output
