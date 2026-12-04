@@ -90,6 +90,8 @@ def test_word_lists_match_the_literals():
         ("  MONTRÉAL  ", "montreal"),
         ("Québec", "quebec"),
         ("Vieux   Montréal", "vieux montreal"),
+        ("Vieux-Montréal", "vieux montreal"),
+        ("Plateau Mont-Royal", "plateau mont royal"),
     ],
 )
 def test_normalize_place_name(raw, expected):

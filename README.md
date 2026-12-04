@@ -4,8 +4,8 @@ Describe the stay you want in plain language, and an AI agent finds a few hotels
 
 The project only finds hotels. It does not book: once you like a hotel, you book it wherever you choose.
 
-> **Status:** stage 1 of 7 done: data models, validation, the local hotel dataset and its provider, with tests.
-> No Claude calls yet; they arrive in stage 3.
+> **Status:** stages 1–2 of 7 done: data models, validation, the local hotel dataset and its provider, and
+> deterministic filtering and ranking, with tests. No Claude calls yet; they arrive in stage 3.
 
 ## Example
 
@@ -73,7 +73,8 @@ ranked hotels with explanations
 4. **Filter and rank.** Hard filters remove hotels over the budget or missing a required amenity. A score orders the
    rest: the rating (0–5), plus 1 per matched preference, plus 1 if the area matches. Ties go to the cheaper hotel,
    then the hotel id, so the same input always gives the same order. The top 5 move on. Distance is not used yet,
-   because the data has no coordinates, and the weights will be tuned with the evals.
+   because the data has no coordinates, and the weights will be tuned with the evals. Area and city names match
+   regardless of case, accents and hyphens ("Vieux-Montréal" = "vieux montreal").
 5. **Explain.** In a second, separate call, Claude sees only the top-ranked hotel records and returns a short reason
    for each as structured output. Claude never receives search results as a tool result.
 6. **Ground.** Code drops any hotel id the LLM returns that is not in the retrieved results, and keeps the ranked
@@ -228,7 +229,7 @@ API keys are not needed yet. From stage 3, copy `.env.example` to `.env` (never 
 
 - [x] Design and README
 - [x] Stage 1: project skeleton, models, fixture dataset, provider interface, tests
-- [ ] Stage 2: deterministic filtering and ranking, with unit tests
+- [x] Stage 2: deterministic filtering and ranking, with unit tests
 - [ ] Stage 3: agent loop (tool call → validate → retry → clarify)
 - [ ] Stage 4: explanations, grounding check, CLI output
 - [ ] Stage 5: LiteAPI provider; real searches use live data from here on

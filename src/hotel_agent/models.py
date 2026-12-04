@@ -47,10 +47,11 @@ PREFERENCES: tuple[str, ...] = get_args(Preference)
 def normalize_place_name(name: str) -> str:
     """Make city and area names comparable: "  MONTRÉAL " and "Montreal" both become "montreal".
 
-    Strips accents, ignores case and collapses runs of spaces.
+    Strips accents, ignores case, treats hyphens as spaces ("Vieux-Montréal" matches
+    "vieux montreal") and collapses runs of spaces.
     """
     # NFKD splits "é" into "e" plus a separate accent mark; dropping the marks leaves "e".
-    decomposed = unicodedata.normalize("NFKD", name)
+    decomposed = unicodedata.normalize("NFKD", name.replace("-", " "))
     letters = []
     for char in decomposed:
         if not unicodedata.combining(char):
