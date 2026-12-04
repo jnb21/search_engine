@@ -14,12 +14,22 @@ import anthropic
 from anthropic.types import Message
 
 from hotel_agent.agent import SearchResult, UnderstandingFailed, run_search
-from hotel_agent.providers.base import UnsupportedCurrencyError
+from hotel_agent.providers.base import (
+    HotelProvider,
+    ProviderError,
+    UnknownCityError,
+    UnsupportedCurrencyError,
+)
 from hotel_agent.providers.fixture import FixtureProvider
+from hotel_agent.providers.liteapi import LiteAPIProvider
 
 NO_KEY_MESSAGE = (
     "No Anthropic API key found. Put ANTHROPIC_API_KEY in .env and run:\n"
     '  uv run --env-file .env hotel-search "your request"'
+)
+NO_LITEAPI_KEY_MESSAGE = (
+    "No LiteAPI key found. Put LITEAPI_KEY in .env, or search the local Montreal test data:\n"
+    '  uv run --env-file .env hotel-search --provider fixture "your request"'
 )
 NO_RESULTS_MESSAGE = (
     "No hotels match these filters. Try a higher budget or fewer required amenities."
@@ -32,7 +42,11 @@ def ask_user(question: str) -> str:
 
 
 def format_results(result: SearchResult) -> str:
-    lines = [f"Searching: {_describe_filters(result)}", ""]
+    lines = [f"Searching: {_describe_filters(result)}"]
+    if result.filters.unsupported_requests:
+        unsupported = ", ".join(result.filters.unsupported_requests)
+        lines.append(f"Note: I can't filter on: {unsupported}. Check it with the hotel.")
+    lines.append("")
 
     if not result.items:
         lines.append(NO_RESULTS_MESSAGE)
@@ -42,9 +56,12 @@ def format_results(result: SearchResult) -> str:
         hotel = item.ranked.hotel
         amenities = ", ".join(hotel.amenities)
         rating = f"★ {hotel.rating}" if hotel.rating is not None else "unrated"
+        distance = ""
+        if item.ranked.distance_km is not None and result.filters.area:
+            distance = f" · {item.ranked.distance_km:.1f} km from {result.filters.area}"
         lines.append(
             f"{position}. {hotel.name} — {hotel.price_per_night} {hotel.currency}/night"
-            f" · {rating} · {amenities}"
+            f" · {rating}{distance} · {amenities}"
         )
         lines.append(f"   {item.reason}")
     return "\n".join(lines)
@@ -77,8 +94,12 @@ def _date_range(check_in: date, check_out: date) -> str:
 def main(
     argv: list[str] | None = None,
     create_message: Callable[..., Message] | None = None,
+    provider: HotelProvider | None = None,
 ) -> int:
-    """Run one search. Returns the exit code. Tests pass `create_message` to avoid the network."""
+    """Run one search. Returns the exit code.
+
+    Tests pass `create_message` and `provider` to avoid the network.
+    """
     parser = argparse.ArgumentParser(
         prog="hotel-search", description="Describe the stay you want; get hotels that fit."
     )
@@ -89,6 +110,12 @@ def main(
         default=None,
         help="Pretend today is this date (YYYY-MM-DD), for reproducible demos.",
     )
+    parser.add_argument(
+        "--provider",
+        choices=["liteapi", "fixture"],
+        default="liteapi",
+        help="liteapi: real hotels (default). fixture: the local Montreal test data.",
+    )
     args = parser.parse_args(argv)
 
     if create_message is None:
@@ -97,17 +124,28 @@ def main(
             return 1
         create_message = anthropic.Anthropic().messages.create
 
+    known_areas = None
+    if provider is None:
+        if args.provider == "fixture":
+            fixture = FixtureProvider()
+            provider, known_areas = fixture, fixture.areas_by_city()
+        else:
+            liteapi_key = os.environ.get("LITEAPI_KEY")
+            if not liteapi_key:
+                print(NO_LITEAPI_KEY_MESSAGE, file=sys.stderr)
+                return 1
+            provider = LiteAPIProvider(liteapi_key)
+
     request = args.request or input("What kind of stay are you looking for?\n> ")
     today = args.today or date.today()
-    provider = FixtureProvider()
 
     try:
         result = run_search(
-            request, today, create_message, ask_user, provider, known_areas=provider.areas_by_city()
+            request, today, create_message, ask_user, provider, known_areas=known_areas
         )
     except UnderstandingFailed as error:
         return _fail(f"Sorry, I could not turn that into a search: {error}")
-    except UnsupportedCurrencyError as error:
+    except (UnsupportedCurrencyError, UnknownCityError, ProviderError) as error:
         return _fail(str(error))
     # Most specific first: these are all subclasses of anthropic.APIError.
     except anthropic.AuthenticationError:

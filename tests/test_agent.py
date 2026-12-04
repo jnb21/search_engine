@@ -9,6 +9,7 @@ from anthropic.types import Message, StopReason, TextBlock, ToolUseBlock, Usage
 
 from hotel_agent.agent import (
     ASK_TOOL,
+    CODE_FILLED_FIELDS,
     MAX_QUESTIONS,
     MODEL,
     NUDGE,
@@ -17,6 +18,7 @@ from hotel_agent.agent import (
     SEARCH_TOOL,
     UnderstandingFailed,
     build_system_prompt,
+    drop_implausible_center,
     explain_hotels,
     fallback_reason,
     ground,
@@ -29,6 +31,7 @@ from hotel_agent.models import (
     AMENITIES,
     PREFERENCES,
     Explanations,
+    Hotel,
     Reason,
     SearchFilters,
     normalize_place_name,
@@ -315,8 +318,9 @@ def test_tool_schema_matches_search_filters():
     properties = SEARCH_HOTELS_SCHEMA["properties"]
 
     assert SEARCH_HOTELS["input_schema"] is SEARCH_HOTELS_SCHEMA
-    assert set(properties) == set(SearchFilters.model_fields)
-    assert set(SEARCH_HOTELS_SCHEMA["required"]) == set(SearchFilters.model_fields)
+    claude_fields = set(SearchFilters.model_fields) - CODE_FILLED_FIELDS
+    assert set(properties) == claude_fields
+    assert set(SEARCH_HOTELS_SCHEMA["required"]) == claude_fields
     assert properties["required_amenities"]["items"]["enum"] == list(AMENITIES)
     assert properties["preferences"]["items"]["enum"] == list(PREFERENCES)
 
@@ -586,3 +590,154 @@ def test_live_full_search():
     for item in result.items:
         assert item.reason_source == "claude"
         assert item.reason
+
+
+# --- Stage 5: area center, unsupported requests ---
+
+
+def test_unsupported_requests_flow_through():
+    fake = FakeClaude([search(unsupported_requests=["EV charger"])])
+
+    assert run(fake).unsupported_requests == ["EV charger"]
+
+
+def test_explain_prompt_omits_area_matched_when_no_area_was_requested():
+    filters = SearchFilters.model_validate(dict(VALID_SEARCH, area=None))
+    ranked = rank_hotels(FixtureProvider().search(filters), filters)
+    fake = FakeClaude([explain_reply([])])
+
+    explain_hotels("a quiet hotel with a gym", filters, ranked, fake.create)
+
+    assert "area_matched" not in fake.requests[0]["messages"][0]["content"]
+
+
+def montreal_hotel(**overrides):
+    data = {
+        "id": "h1",
+        "name": "Test",
+        "city": "Montreal",
+        "price_per_night": "150.00",
+        "currency": "CAD",
+        "rating": 4.0,
+        "amenities": [],
+        "description": "A test hotel.",
+        "latitude": 45.50729,
+        "longitude": -73.553391,
+    }
+    data.update(overrides)
+    return Hotel.model_validate(data)
+
+
+def test_plausible_center_is_kept():
+    filters = readme_filters().model_copy(
+        update={"area_latitude": 45.507, "area_longitude": -73.554}
+    )
+
+    kept = drop_implausible_center(filters, [montreal_hotel()])
+
+    assert (kept.area_latitude, kept.area_longitude) == (45.507, -73.554)
+
+
+def test_center_far_from_the_hotels_is_dropped():
+    # Paris coordinates for a Montreal search: the area becomes unknown, not "far away".
+    filters = readme_filters().model_copy(update={"area_latitude": 48.857, "area_longitude": 2.352})
+
+    dropped = drop_implausible_center(filters, [montreal_hotel()])
+
+    assert dropped.area_latitude is None and dropped.area_longitude is None
+    assert dropped.area == "Old Montreal"
+
+
+@pytest.mark.live
+@needs_key
+@pytest.mark.skipif(not os.environ.get("LITEAPI_KEY"), reason="LITEAPI_KEY is not set")
+def test_live_liteapi_area_search():
+    import anthropic
+
+    from hotel_agent.providers.liteapi import LiteAPIProvider
+
+    client = anthropic.Anthropic()
+    result = run_search(
+        "a quiet hotel in Old Montreal with a gym for next weekend",
+        date.today(),
+        client.messages.create,
+        no_questions,
+        LiteAPIProvider(os.environ["LITEAPI_KEY"]),
+    )
+
+    assert result.filters.area_latitude is not None  # Claude gave a center
+    assert result.items, "expected real hotels"
+    assert result.dropped_ids == []
+    in_area = [item for item in result.items if item.ranked.area_matched]
+    assert in_area, "expected at least one top hotel within 1 km of Old Montreal"
+    for item in in_area:
+        assert item.ranked.distance_km is not None and item.ranked.distance_km <= 1.0
+
+
+class LocatingProvider:
+    """A provider that can locate areas, like LiteAPI, and records the filters it searched with."""
+
+    def __init__(self, center):
+        self.center = center
+        self.searched_with = None
+
+    def locate_area(self, filters):
+        return self.center
+
+    def search(self, filters):
+        self.searched_with = filters
+        return [montreal_hotel(rating=4.5, amenities=["gym"])]  # the README request needs a gym
+
+
+def test_run_search_fills_the_area_center_from_the_provider():
+    provider = LocatingProvider(center=(45.5075, -73.5544))
+    fake = FakeClaude([search(), explain_reply([("h1", "Close by.")])])
+
+    result = run_search(README_REQUEST, TODAY, fake.create, no_questions, provider)
+
+    assert provider.searched_with is not None
+    assert (provider.searched_with.area_latitude, provider.searched_with.area_longitude) == (
+        45.5075,
+        -73.5544,
+    )
+    assert result.items[0].ranked.area_matched is True  # William Gray's coordinates, ~0.05 km
+
+
+def test_run_search_without_a_locator_leaves_the_center_empty():
+    fake = FakeClaude([search(), explain_reply(reasons_for(README_TOP_IDS))])
+
+    result = run_search(README_REQUEST, TODAY, fake.create, no_questions, FixtureProvider())
+
+    assert result.filters.area_latitude is None
+
+
+def test_explain_prompt_marks_unchecked_preferences_and_near_matches():
+    # A LiteAPI-like hotel: no tags yet, no area name, coordinates ~0.05 km from the center.
+    filters = readme_filters().model_copy(
+        update={"area_latitude": 45.507, "area_longitude": -73.554}
+    )
+    hotel = montreal_hotel(tags=None, amenities=["gym"])
+    ranked = rank_hotels([hotel], filters)
+    fake = FakeClaude([explain_reply([])])
+
+    explain_hotels(README_REQUEST, filters, ranked, fake.create)
+
+    prompt = fake.requests[0]["messages"][0]["content"]
+    assert '"preferences_checked": false' in prompt
+    assert "missing_preferences" not in prompt  # unknown, not missing
+    assert '"area_match_basis": "distance from the area\'s center"' in prompt
+
+
+def test_hotels_outside_the_radius_get_no_near_wording():
+    filters = readme_filters().model_copy(
+        update={"area_latitude": 45.507, "area_longitude": -73.554}
+    )
+    far_hotel = montreal_hotel(tags=None, amenities=["gym"], latitude=45.55, longitude=-73.65)
+    ranked = rank_hotels([far_hotel], filters)
+    fake = FakeClaude([explain_reply([])])
+
+    explain_hotels(README_REQUEST, filters, ranked, fake.create)
+
+    prompt = fake.requests[0]["messages"][0]["content"]
+    assert '"area_matched": false' in prompt
+    assert "area_match_basis" not in prompt

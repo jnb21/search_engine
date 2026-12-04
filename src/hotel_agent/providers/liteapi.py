@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 
+from hotel_agent.geo import AREA_RADIUS_KM, center_is_plausible
 from hotel_agent.models import AMENITIES, Amenity, Hotel, SearchFilters, normalize_place_name
 from hotel_agent.providers.base import ProviderError, UnknownCityError
 
@@ -29,10 +30,15 @@ RATES_TIMEOUT_SECONDS = 10  # LiteAPI recommends 6-12 s and caps it at 30
 HTTP_TIMEOUT_SECONDS = 30
 NO_AVAILABILITY_CODE = 2001  # returned with HTTP 200 when no hotel has a rate
 DESCRIPTION_MAX_CHARS = 600
+AREA_RADIUS_METERS = int(AREA_RADIUS_KM * 1000)  # LiteAPI's minimum radius is 1000 m
 
-# LiteAPI facility id -> our amenity word. Chosen by reading the names in GET /data/facilities,
-# not by keyword: keywords would match "Screens / Barriers" as a bar, "Breakfast takeaway
-# containers" as breakfast, "Thin carpet" as pets and "nearby fitness center" as an on-site gym.
+# LiteAPI facility id -> our amenity word, reviewed by hand against the FULL list in
+# GET /data/facilities (820 names), not only what one city's hotels use: a Montreal-only review
+# missed "Free breakfast" (1054) and "Self parking (surcharge)" (675), common in Tokyo.
+# Not by keyword: keywords would map "No parking available" to parking, "Upper floors accessible
+# by stairs only" to accessible, "Screens / Barriers" to bar and "Thin carpet" to pets.
+# Rule: map a facility only if it says the amenity exists at the hotel. Left out: negatives,
+# nearby/off-site facilities, accessories (pool toys), hot tubs, snack bars, street parking.
 FACILITY_AMENITIES: dict[int, Amenity] = {
     # gym: on-site fitness only
     11: "gym",  # Fitness center
@@ -41,6 +47,7 @@ FACILITY_AMENITIES: dict[int, Amenity] = {
     757: "gym",  # Fitness facilities (surcharge)
     1725: "gym",  # Fitness facilities
     6848: "gym",  # Fitness facilities (surcharge)
+    942: "gym",  # Wheelchair-accessible fitness center
     # pool
     301: "pool",  # Swimming pool
     103: "pool",  # Indoor pool
@@ -50,11 +57,28 @@ FACILITY_AMENITIES: dict[int, Amenity] = {
     194: "pool",  # Pool with view
     195: "pool",  # Heated pool
     196: "pool",  # Salt-water pool
+    122: "pool",  # Indoor pool - seasonal
+    193: "pool",  # Infinity pool
+    197: "pool",  # Plunge pool
+    781: "pool",  # 24-hour pool access
+    830: "pool",  # Natural pool
+    832: "pool",  # Indoor/outdoor pool
+    835: "pool",  # Exercise/lap pool
+    837: "pool",  # Shared/communal pool
+    941: "pool",  # Wheelchair-accessible pool
+    1097: "pool",  # Number of outdoor pools - 1
+    1253: "pool",  # Number of indoor pools - 4
+    8995: "pool",  # Number of indoor pools - 4
+    9020: "pool",  # Number of outdoor pools - 1
+    11199: "pool",  # Number of indoor pools - 12
+    11469: "pool",  # Number of outdoor pools - 14
     # spa: a spa, not just a sauna or massages
     54: "spa",  # Spa/wellness center
     236: "spa",  # Spa/wellness center services
     557: "spa",  # Full-service spa
     1102: "spa",  # Full-service spa
+    244: "spa",  # Spa/wellness center services
+    940: "spa",  # Wheelchair-accessible spa
     # wifi
     47: "wifi",  # WiFi available
     107: "wifi",  # Free WiFi
@@ -68,6 +92,21 @@ FACILITY_AMENITIES: dict[int, Amenity] = {
     181: "parking",  # Parking garage
     184: "parking",  # Accessible parking
     859: "parking",  # Secured parking
+    590: "parking",  # Wheelchair accessible parking
+    604: "parking",  # RV, bus, truck parking
+    605: "parking",  # Long-term parking
+    628: "parking",  # Parking (limited spaces)
+    674: "parking",  # Free self parking
+    675: "parking",  # Self parking (surcharge)
+    676: "parking",  # Free valet parking
+    715: "parking",  # Free long-term parking
+    716: "parking",  # Long-term parking (surcharge)
+    717: "parking",  # Free RV, bus, truck parking
+    718: "parking",  # RV, bus, truck parking (surcharge)
+    857: "parking",  # Covered parking
+    936: "parking",  # Wheelchair-accessible van parking
+    2493: "parking",  # Long-term parking (surcharge)
+    2742: "parking",  # Long-term parking
     # breakfast: breakfast is served, not just "takeaway containers"
     519: "breakfast",  # Breakfast available (surcharge)
     529: "breakfast",  # Free breakfast
@@ -75,18 +114,48 @@ FACILITY_AMENITIES: dict[int, Amenity] = {
     730: "breakfast",  # Free buffet breakfast
     731: "breakfast",  # Free cooked-to-order breakfast
     732: "breakfast",  # Free English breakfast
+    24: "breakfast",  # Continental breakfast
+    43: "breakfast",  # Breakfast in the room
+    733: "breakfast",  # Free full breakfast
+    756: "breakfast",  # Free breakfast to go
+    780: "breakfast",  # Free breakfast (local cuisine)
+    923: "breakfast",  # Free Korean breakfast
+    924: "breakfast",  # Free Japanese breakfast
+    925: "breakfast",  # Free Taiwanese breakfast
+    926: "breakfast",  # Free Cantonese breakfast
+    987: "breakfast",  # Vegetarian breakfast available
+    1054: "breakfast",  # Free breakfast (a different id from 529; seen on 14 Tokyo hotels)
+    12112: "breakfast",  # Good Breakfast
     # restaurant
     3: "restaurant",  # Restaurant
     115: "restaurant",  # Restaurant - ala carte
     116: "restaurant",  # Restaurant - buffet
     944: "restaurant",  # Wheelchair-accessible on-site restaurant
+    11443: "restaurant",  # Number of restaurants - 19
     # bar: not snack bars, barber shops or "Screens / Barriers"
     7: "bar",  # Bar
     1130: "bar",  # Number of bars/lounges - 1
+    9031: "bar",  # Number of bars/lounges - 1
+    11265: "bar",  # Number of bars/lounges - 9
+    199: "bar",  # Pool bar
+    1123: "bar",  # Number of poolside bars - 1
+    9565: "bar",  # Number of poolside bars - 1
+    11222: "bar",  # Number of poolside bars - 10
+    1221: "bar",  # Number of beach bars - 7
+    9062: "bar",  # Number of beach bars - 7
+    11442: "bar",  # Number of beach bars - 20
+    1956: "bar",  # Number of swim-up bars - 2
+    9209: "bar",  # Number of swim-up bars - 2
+    11519: "bar",  # Number of swim-up bars - 2
     # pet_friendly
     4: "pet_friendly",  # Pets allowed
     217: "pet_friendly",  # Pet basket
     218: "pet_friendly",  # Pet bowls
+    956: "pet_friendly",  # Dog exercise area
+    957: "pet_friendly",  # Pet-sitting services
+    958: "pet_friendly",  # Pet grooming services
+    2293: "pet_friendly",  # Pet-sitting services
+    2455: "pet_friendly",  # Pet grooming services
     # accessible: the stay itself, not only the parking
     25: "accessible",  # Facilities for disabled guests
     185: "accessible",  # Wheelchair accessible
@@ -116,18 +185,68 @@ class LiteAPIProvider:
         )
         self._guest_nationality = guest_nationality
         self._cities_by_country: dict[str, list[str]] = {}
+        self._area_centers: dict[tuple[str, str, str], tuple[float, float] | None] = {}
+
+    def locate_area(self, filters: SearchFilters) -> tuple[float, float] | None:
+        """Exact center of the requested area, from LiteAPI's place lookup (Google Places).
+
+        Costs one paid request ($0.01): the text search that turns "Old Montreal, Montréal, CA"
+        into a placeId. The coordinates then come free with GET /data/hotels?placeId=.
+        Cached per (area, city, country) for the life of this provider.
+        """
+        if filters.area is None:
+            return None
+        key = (
+            normalize_place_name(filters.area),
+            normalize_place_name(filters.city),
+            filters.country_code,
+        )
+        if key not in self._area_centers:
+            self._area_centers[key] = self._look_up_area(filters)
+        return self._area_centers[key]
+
+    def _look_up_area(self, filters: SearchFilters) -> tuple[float, float] | None:
+        query = f"{filters.area}, {filters.city}, {filters.country_code}"
+        places = self._request("GET", "/data/places", params={"textQuery": query}).get("data")
+        if not places:
+            return None
+
+        body = self._request(
+            "GET", "/data/hotels", params={"placeId": places[0]["placeId"], "limit": 1}
+        )
+        location = (body.get("place") or {}).get("location") or {}
+        latitude, longitude = location.get("latitude"), location.get("longitude")
+        if latitude is None or longitude is None:
+            return None
+        return latitude, longitude
 
     def search(self, filters: SearchFilters) -> list[Hotel]:
         city = self._resolve_city(filters.country_code, filters.city)
 
-        hotels_body = self._request(
+        city_body = self._request(
             "GET",
             "/data/hotels",
             params={"countryCode": filters.country_code, "cityName": city, "limit": HOTEL_LIMIT},
         )
-        raw_hotels = hotels_body.get("data") or []
+        raw_hotels = city_body.get("data") or []
         if not raw_hotels:
             return []
+
+        # With an area center, also fetch the hotels around it, so hotels in the area are
+        # considered even when they are not among the city's first HOTEL_LIMIT.
+        center = _plausible_center(filters, raw_hotels)
+        if center is not None:
+            area_body = self._request(
+                "GET",
+                "/data/hotels",
+                params={
+                    "latitude": center[0],
+                    "longitude": center[1],
+                    "radius": AREA_RADIUS_METERS,
+                    "limit": HOTEL_LIMIT,
+                },
+            )
+            raw_hotels = _merge_by_id(area_body.get("data") or [], raw_hotels)
 
         totals = self._cheapest_totals(raw_hotels, filters)
         nights = (filters.check_out - filters.check_in).days
@@ -217,6 +336,37 @@ class LiteAPIProvider:
         return response.json()
 
 
+def _plausible_center(
+    filters: SearchFilters, raw_hotels: list[dict[str, Any]]
+) -> tuple[float, float] | None:
+    """Claude's area center if it is near the city's hotels, else None (don't search there)."""
+    latitude, longitude = filters.area_latitude, filters.area_longitude
+    if latitude is None or longitude is None:
+        return None
+    if not center_is_plausible(latitude, longitude, _positions(raw_hotels)):
+        return None
+    return latitude, longitude
+
+
+def _positions(raw_hotels: list[dict[str, Any]]) -> list[tuple[float, float]]:
+    positions = []
+    for raw in raw_hotels:
+        if raw.get("latitude") is not None and raw.get("longitude") is not None:
+            positions.append((raw["latitude"], raw["longitude"]))
+    return positions
+
+
+def _merge_by_id(first: list[dict[str, Any]], second: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`first` then `second`, skipping hotels already seen."""
+    merged = []
+    seen = set()
+    for raw in first + second:
+        if raw["id"] not in seen:
+            seen.add(raw["id"])
+            merged.append(raw)
+    return merged
+
+
 def _to_hotel(raw: dict[str, Any], total: Decimal, nights: int, currency: str) -> Hotel:
     per_night = (total / nights).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return Hotel(
@@ -225,11 +375,13 @@ def _to_hotel(raw: dict[str, Any], total: Decimal, nights: int, currency: str) -
         city=raw["city"],
         area=None,  # LiteAPI has no neighbourhood data; the area check may fill it in
         address=raw.get("address") or None,
+        latitude=raw.get("latitude"),
+        longitude=raw.get("longitude"),
         price_per_night=per_night,
         currency=currency,
         rating=_rating_out_of_5(raw.get("rating")),
         amenities=_amenities(raw.get("facilityIds") or []),
-        tags=[],  # soft traits such as "quiet" come from the stage 7 tagger
+        tags=None,  # not checked: soft traits come from the stage 7 tagger
         description=_plain_text(raw.get("hotelDescription") or ""),
     )
 

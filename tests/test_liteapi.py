@@ -9,7 +9,7 @@ import pytest
 
 from hotel_agent.models import SearchFilters
 from hotel_agent.providers.base import ProviderError, UnknownCityError
-from hotel_agent.providers.liteapi import LiteAPIProvider, _plain_text
+from hotel_agent.providers.liteapi import FACILITY_AMENITIES, LiteAPIProvider, _plain_text
 
 DATA = Path(__file__).parent / "data" / "liteapi"
 
@@ -33,10 +33,12 @@ def make_filters(**overrides):
 class FakeLiteAPI:
     """Serves saved real responses and records every request, so tests need no network."""
 
-    def __init__(self, rates=None, status_codes=None):
+    def __init__(self, rates=None, status_codes=None, area_hotels=None):
         self.requests = []
         self.rates = rates if rates is not None else load("rates_montreal_2_nights.json")
         self.status_codes = status_codes or {}
+        self.area_hotels = area_hotels or []
+        self.places = load("places_old_montreal.json")
 
     def handle(self, request):
         self.requests.append(request)
@@ -46,6 +48,12 @@ class FakeLiteAPI:
             return httpx.Response(status, json={"error": {"code": status}})
         if path == "/data/cities":
             return httpx.Response(200, json=load("cities_CA.json"))
+        if path == "/data/places":
+            return httpx.Response(200, json=self.places)
+        if path == "/data/hotels" and "placeId" in request.url.params:
+            return httpx.Response(200, json=load("hotels_by_place_old_montreal.json"))
+        if path == "/data/hotels" and "latitude" in request.url.params:
+            return httpx.Response(200, json={"data": self.area_hotels})
         if path == "/data/hotels":
             return httpx.Response(200, json=load("hotels_montreal.json"))
         if path == "/hotels/rates":
@@ -180,12 +188,33 @@ def test_amenities_come_from_the_reviewed_facility_table():
         assert amenity in hotel.amenities
 
 
+@pytest.mark.parametrize(
+    "facility_id",
+    [
+        12115,  # No parking available
+        12116,  # No onsite parking available
+        973,  # Upper floors accessible by stairs only
+        464,  # Screens / Barriers between staff and guests for safety
+        484,  # Breakfast takeaway containers
+        537,  # Free use of nearby fitness center
+        180,  # Street parking
+    ],
+)
+def test_keyword_traps_are_not_mapped(facility_id):
+    assert facility_id not in FACILITY_AMENITIES
+
+
+def test_variants_seen_outside_montreal_are_mapped():
+    assert FACILITY_AMENITIES[1054] == "breakfast"  # Free breakfast, common in Tokyo
+    assert FACILITY_AMENITIES[675] == "parking"  # Self parking (surcharge)
+
+
 def test_area_is_unknown_and_address_is_kept():
     hotel = by_id(FakeLiteAPI().provider().search(make_filters()))["lp21ff5"]
 
     assert hotel.area is None
     assert hotel.address == "900 rue De La Gauchetiere West"
-    assert hotel.tags == []
+    assert hotel.tags is None  # not checked yet, which is not the same as none
 
 
 def test_description_is_plain_text():
@@ -237,6 +266,109 @@ def test_network_failure_becomes_a_provider_error():
 
     with pytest.raises(ProviderError, match="Could not reach"):
         provider.search(make_filters())
+
+
+# --- Fetching around an area center ---
+
+OLD_MONTREAL_CENTER = {"area": "Old Montreal", "area_latitude": 45.507, "area_longitude": -73.554}
+
+
+def area_only_hotel():
+    """A real hotel record, renamed: in the area but not in the city's first page."""
+    hotel = load("hotels_montreal.json")["data"][3]  # Hotel William Gray, Old Montreal
+    return dict(hotel, id="lp-area-only", name="Area-only Hotel")
+
+
+def hotel_request_params(fake):
+    params = []
+    for request in fake.requests:
+        if request.url.path.endswith("/data/hotels"):
+            params.append(dict(request.url.params))
+    return params
+
+
+def test_no_area_center_means_no_radius_request():
+    fake = FakeLiteAPI()
+
+    fake.provider().search(make_filters(area="Old Montreal"))  # area name only
+
+    assert len(hotel_request_params(fake)) == 1
+
+
+def test_area_center_adds_a_1_km_radius_request():
+    fake = FakeLiteAPI(area_hotels=[area_only_hotel()])
+
+    fake.provider().search(make_filters(**OLD_MONTREAL_CENTER))
+
+    radius_request = hotel_request_params(fake)[1]
+    assert radius_request["latitude"] == "45.507"
+    assert radius_request["longitude"] == "-73.554"
+    assert radius_request["radius"] == "1000"
+
+
+def test_area_hotels_come_first_and_duplicates_are_removed():
+    duplicate = load("hotels_montreal.json")["data"][0]  # also in the city list
+    fake = FakeLiteAPI(area_hotels=[area_only_hotel(), duplicate])
+
+    fake.provider().search(make_filters(**OLD_MONTREAL_CENTER))
+
+    priced_ids = json.loads(fake.requests[-1].content)["hotelIds"]
+    assert priced_ids == ["lp-area-only", "lp21ff5", "lpd02da", "lp325c9", "lp9667c"]
+
+
+def test_far_away_center_is_ignored():
+    # Claude gave Paris coordinates for a Montreal area: don't search around Paris.
+    fake = FakeLiteAPI(area_hotels=[area_only_hotel()])
+
+    fake.provider().search(
+        make_filters(area="Old Montreal", area_latitude=48.857, area_longitude=2.352)
+    )
+
+    assert len(hotel_request_params(fake)) == 1
+
+
+def test_hotels_keep_their_coordinates():
+    hotel = by_id(FakeLiteAPI().provider().search(make_filters()))["lp9667c"]
+
+    assert (hotel.latitude, hotel.longitude) == (45.50729, -73.553391)
+
+
+# --- Locating an area (place lookup) ---
+
+
+def test_locate_area_uses_the_place_lookup_then_the_free_hotel_search():
+    fake = FakeLiteAPI()
+
+    center = fake.provider().locate_area(make_filters(area="Old Montreal"))
+
+    assert center == (45.507453399999996, -73.5544177)  # real Google Places answer
+    places_request, hotels_request = fake.requests
+    assert places_request.url.params["textQuery"] == "Old Montreal, Montreal, CA"
+    assert hotels_request.url.params["placeId"] == "ChIJaUt_UVYayUwR04gVUdW9LhU"
+
+
+def test_locate_area_is_cached_per_area_city_and_country():
+    fake = FakeLiteAPI()
+    provider = fake.provider()
+
+    provider.locate_area(make_filters(area="Old Montreal"))
+    provider.locate_area(make_filters(area="old montréal"))  # same area, different spelling
+
+    assert len(fake.requests) == 2  # one lookup only: the second call is free
+
+
+def test_no_area_means_no_lookup():
+    fake = FakeLiteAPI()
+
+    assert fake.provider().locate_area(make_filters()) is None
+    assert fake.requests == []
+
+
+def test_unknown_place_gives_none():
+    fake = FakeLiteAPI()
+    fake.places = {"data": []}
+
+    assert fake.provider().locate_area(make_filters(area="Nowhere Land")) is None
 
 
 # --- Live: the real sandbox (free). Run with `uv run --env-file .env pytest -m live` ---

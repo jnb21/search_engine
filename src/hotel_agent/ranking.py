@@ -7,6 +7,7 @@ then the lower hotel id.
 
 from dataclasses import dataclass
 
+from hotel_agent.geo import AREA_RADIUS_KM, distance_km
 from hotel_agent.models import Hotel, Preference, SearchFilters, normalize_place_name
 
 TOP_N = 5
@@ -26,7 +27,11 @@ class RankedHotel:
     hotel: Hotel
     score: float
     matched_preferences: list[Preference]
-    area_matched: bool
+    # True/False when an area was requested and we could tell; None when no area was requested
+    # or there is no way to know (no area name and no coordinates). None earns no bonus.
+    area_matched: bool | None
+    # Distance from the requested area's center, when both coordinates are known.
+    distance_km: float | None = None
 
 
 def passes_hard_filters(hotel: Hotel, filters: SearchFilters) -> bool:
@@ -47,12 +52,10 @@ def score_hotel(hotel: Hotel, filters: SearchFilters) -> RankedHotel:
     matched_preferences = []
     for preference in filters.preferences:
         # Skip repeats, so ["quiet", "quiet"] cannot earn the bonus twice.
-        if preference in hotel.tags and preference not in matched_preferences:
+        if hotel.tags and preference in hotel.tags and preference not in matched_preferences:
             matched_preferences.append(preference)
 
-    area_matched = False
-    if filters.area is not None and hotel.area is not None:
-        area_matched = normalize_place_name(filters.area) == normalize_place_name(hotel.area)
+    area_matched, distance = _area_match(hotel, filters)
 
     rating = hotel.rating if hotel.rating is not None else UNRATED_RATING
     score = rating + PREFERENCE_WEIGHT * len(matched_preferences)
@@ -64,7 +67,30 @@ def score_hotel(hotel: Hotel, filters: SearchFilters) -> RankedHotel:
         score=score,
         matched_preferences=matched_preferences,
         area_matched=area_matched,
+        distance_km=distance,
     )
+
+
+def _area_match(hotel: Hotel, filters: SearchFilters) -> tuple[bool | None, float | None]:
+    """Is the hotel in the requested area? By name when the hotel has one, else by distance."""
+    if filters.area is None:
+        return None, None
+
+    distance = None
+    center_lat, center_lon = filters.area_latitude, filters.area_longitude
+    if (
+        center_lat is not None
+        and center_lon is not None
+        and hotel.latitude is not None
+        and hotel.longitude is not None
+    ):
+        distance = distance_km(center_lat, center_lon, hotel.latitude, hotel.longitude)
+
+    if hotel.area is not None:
+        return normalize_place_name(filters.area) == normalize_place_name(hotel.area), distance
+    if distance is not None:
+        return distance <= AREA_RADIUS_KM, distance
+    return None, None
 
 
 def rank_hotels(

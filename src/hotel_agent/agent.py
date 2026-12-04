@@ -24,8 +24,9 @@ from anthropic.types import (
 )
 from pydantic import ValidationError
 
-from hotel_agent.models import AMENITIES, PREFERENCES, Explanations, SearchFilters
-from hotel_agent.providers.base import HotelProvider
+from hotel_agent.geo import center_is_plausible
+from hotel_agent.models import AMENITIES, PREFERENCES, Explanations, Hotel, SearchFilters
+from hotel_agent.providers.base import AreaLocator, HotelProvider
 from hotel_agent.ranking import RankedHotel, rank_hotels
 from hotel_agent.validation import check_filters
 
@@ -38,6 +39,11 @@ MAX_QUESTIONS = 3
 
 SEARCH_TOOL = "search_hotels"
 ASK_TOOL = "ask_clarifying_question"
+
+# SearchFilters fields that code fills in, never Claude. Measured: Haiku gave Old Montreal the
+# city's generic coordinates (1.2 km off), which made Downtown hotels look like Old Montreal.
+# Exact coordinates come from the provider's place lookup instead (see run_search).
+CODE_FILLED_FIELDS = {"area_latitude", "area_longitude"}
 
 # Strict tools: Claude's input is guaranteed to match the schema's shape. Optional values are
 # "X or null" and still listed in `required`, as strict mode expects. Rules a schema cannot
@@ -75,6 +81,11 @@ SEARCH_HOTELS_SCHEMA: dict[str, Any] = {
             "items": {"type": "string", "enum": list(PREFERENCES)},
             "description": "Soft preferences such as quiet. Empty if none.",
         },
+        "unsupported_requests": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Requirements with no matching amenity word, in the user's words.",
+        },
     },
     "required": [
         "city",
@@ -87,6 +98,7 @@ SEARCH_HOTELS_SCHEMA: dict[str, Any] = {
         "currency",
         "required_amenities",
         "preferences",
+        "unsupported_requests",
     ],
     "additionalProperties": False,
 }
@@ -193,6 +205,11 @@ def build_system_prompt(today: date, known_areas: dict[str, list[str]] | None = 
         "'calm' -> quiet.",
         "- Things the user requires ('with a gym', 'must have parking') go in required_amenities; "
         "things they would like go in preferences.",
+        "- If the user requires something that matches no allowed amenity word (e.g. an EV "
+        "charger), put it in unsupported_requests in their words, so they can be told.",
+        "- If the user names a neighbourhood, set area to its common name.",
+        "- If the user names only a well-known neighbourhood (e.g. Old Montreal, Shibuya), the "
+        "city is the one it belongs to: set it and do not ask for the city.",
         "- If no currency is named, use the city's local currency. If no guest count is "
         "given, use 2.",
         f"- If {SEARCH_TOOL} returns an error, fix every problem it lists and call it again.",
@@ -355,7 +372,10 @@ EXPLAIN_SYSTEM = (
     "prices.\n"
     "- Do not mention the price, the rating or any number: they are printed next to your "
     "sentence from the data. Say what makes the hotel fit instead.\n"
-    "- Be honest: if area_matched is false, say the hotel is in a different area.\n"
+    "- Be honest: if area_matched is false, say the hotel is outside the area.\n"
+    "- If area_match_basis is given, the hotel is near the area: say near, not in.\n"
+    "- If preferences_checked is false, the hotel was not checked for traits such as quiet: "
+    "do not say it has or lacks them.\n"
     "- missing_preferences lists what the user wanted that this hotel does not have. Never "
     "describe the hotel with a missing preference or a synonym of it (for quiet: calm, "
     "peaceful, tranquil). You may say plainly that it lacks it.\n"
@@ -374,21 +394,31 @@ def build_explain_prompt(request: str, filters: SearchFilters, ranked: list[Rank
         for preference in filters.preferences:
             if preference not in item.matched_preferences and preference not in missing_preferences:
                 missing_preferences.append(preference)
-        hotels.append(
-            {
-                "hotel_id": hotel.id,
-                "name": hotel.name,
-                "area": hotel.area,
-                "price_per_night": f"{hotel.price_per_night} {hotel.currency}",
-                "rating": hotel.rating,
-                "amenities": hotel.amenities,
-                "tags": hotel.tags,
-                "description": hotel.description,
-                "matched_preferences": item.matched_preferences,
-                "missing_preferences": missing_preferences,
-                "area_matched": item.area_matched,
-            }
-        )
+        record = {
+            "hotel_id": hotel.id,
+            "name": hotel.name,
+            "area": hotel.area,
+            "address": hotel.address,
+            "price_per_night": f"{hotel.price_per_night} {hotel.currency}",
+            "rating": hotel.rating,
+            "amenities": hotel.amenities,
+            "tags": hotel.tags,
+            "description": hotel.description,
+            "matched_preferences": item.matched_preferences,
+        }
+        if hotel.tags is None:
+            # Not checked is not the same as missing: never say it lacks them.
+            record["preferences_checked"] = False
+        else:
+            record["missing_preferences"] = missing_preferences
+        # Only state the area match when an area was requested and we could tell. Sending
+        # "false" when no area was asked for would invite "in a different area" claims.
+        if item.area_matched is not None:
+            record["area_matched"] = item.area_matched
+            if item.area_matched and hotel.area is None and item.distance_km is not None:
+                # Matched by distance, not by name: within 1 km of the center is "near".
+                record["area_match_basis"] = "distance from the area's center"
+        hotels.append(record)
     return (
         f"User request: {request}\n\n"
         f"Search filters: {filters.model_dump_json()}\n\n"
@@ -494,6 +524,35 @@ def ground(
 # --- The whole search ---
 
 
+def locate_area(filters: SearchFilters, provider: HotelProvider) -> SearchFilters:
+    """Fill in the area's exact center when an area was named and the provider can find it."""
+    if filters.area is None or not isinstance(provider, AreaLocator):
+        return filters
+    center = provider.locate_area(filters)
+    if center is None:
+        return filters
+    return filters.model_copy(update={"area_latitude": center[0], "area_longitude": center[1]})
+
+
+def drop_implausible_center(filters: SearchFilters, hotels: list[Hotel]) -> SearchFilters:
+    """Forget Claude's area center if it is far from the hotels (the area becomes unknown).
+
+    The provider makes the same check before fetching around the center; this one stops
+    ranking from measuring distances from a wrong point.
+    """
+    latitude, longitude = filters.area_latitude, filters.area_longitude
+    if latitude is None or longitude is None:
+        return filters
+
+    positions = []
+    for hotel in hotels:
+        if hotel.latitude is not None and hotel.longitude is not None:
+            positions.append((hotel.latitude, hotel.longitude))
+    if center_is_plausible(latitude, longitude, positions):
+        return filters
+    return filters.model_copy(update={"area_latitude": None, "area_longitude": None})
+
+
 def run_search(
     request: str,
     today: date,
@@ -505,7 +564,9 @@ def run_search(
 ) -> SearchResult:
     """Understand → search → rank → explain → ground. Code decides the order."""
     filters = understand_request(request, today, create_message, ask_user, known_areas, model)
+    filters = locate_area(filters, provider)
     hotels = provider.search(filters)
+    filters = drop_implausible_center(filters, hotels)
     ranked = rank_hotels(hotels, filters)
 
     if not ranked:

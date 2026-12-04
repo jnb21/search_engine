@@ -4,15 +4,31 @@ Describe the stay you want in plain language, and an AI agent finds a few hotels
 
 The project only finds hotels. It does not book: once you like a hotel, you book it wherever you choose.
 
-> **Status:** stages 1–4 of 7 done. `hotel-search` runs the full search end to end on the local
-> Montreal dataset: understand, search, rank, explain, ground. LiteAPI data arrives in stage 5.
+> **Status:** stages 1–5 of 7 done. `hotel-search` searches real hotels in any city LiteAPI covers
+> (live prices and availability), or the local Montreal test data with `--provider fixture`.
 
 ## Example
 
-Real output from the local dataset (`--today` fixes the date so the demo is reproducible):
+Real output on live LiteAPI sandbox data (`--today` fixes the date so the demo is reproducible):
 
 ```
-$ hotel-search --today 2026-12-03 'a quiet hotel in Old Montreal under $200 with a gym for next weekend'
+$ hotel-search --today 2026-12-03 'a hotel in Shibuya with breakfast for next weekend'
+
+Searching: Tokyo (Shibuya) · Dec 11–13 · breakfast
+
+1. Cerulean Tower Tokyu Hotel, A Pan Pacific Partner Hotel — 90877.50 JPY/night · ★ 4.5 · 0.7 km from Shibuya · gym, spa, wifi, parking, breakfast, restaurant, bar, accessible, air_conditioning
+   Located in central Shibuya with breakfast included and multiple on-site dining options.
+2. Hotel Indigo Tokyo Shibuya by IHG — 103469.50 JPY/night · ★ 4.5 · 0.6 km from Shibuya · gym, wifi, parking, breakfast, restaurant, bar, accessible, air_conditioning
+   Situated in Shibuya near Shibuya Scramble Crossing with daily breakfast service.
+...
+4. Hotel Ryumeikan Ochanomizu Honten — 95245.00 JPY/night · ★ 4.9 · 6.8 km from Shibuya · wifi, parking, breakfast
+   Offers breakfast, but located outside the Shibuya area.
+```
+
+On the local Montreal test data (`--provider fixture`), where hotels carry hand-written traits such as quiet:
+
+```
+$ hotel-search --provider fixture --today 2026-12-03 'a quiet hotel in Old Montreal under $200 with a gym for next weekend'
 
 Searching: Montreal (Old Montreal) · Dec 11–13 · ≤ 200 CAD/night · gym · prefers quiet
 
@@ -86,12 +102,16 @@ ranked hotels with explanations
    before today. Today's date is passed in, the same date Claude was given. Invalid input goes back to Claude as a
    tool error so it can correct itself, at most twice.
 3. **Retrieve.** A `HotelProvider` interface hides where hotel data comes from (see [Data layer](#data-layer)).
-   Every provider returns hotels in the requested city, priced in the requested currency.
+   Every provider returns hotels in the requested city, priced in the requested currency. When the user names an
+   area, the provider first finds its **exact center** with LiteAPI's place lookup (Google Places, $0.01) and also
+   fetches the hotels within 1 km of it, so hotels in the area are considered even beyond the city's first 1,000.
+   Claude only names the area: asked for coordinates, it gave Old Montreal the city's generic center, 1.2 km off.
 4. **Filter and rank.** Hard filters remove hotels over the budget or missing a required amenity. A score orders the
    rest: the rating (0–5), plus 1 per matched preference, plus 1 if the area matches. Ties go to the cheaper hotel,
-   then the hotel id, so the same input always gives the same order. The top 5 move on. Distance is not used yet,
-   because the data has no coordinates, and the weights will be tuned with the evals. Area and city names match
-   regardless of case, accents and hyphens ("Vieux-Montréal" = "vieux montreal").
+   then the hotel id, so the same input always gives the same order. The top 5 move on. The area matches by name
+   when the hotel has one (local file), otherwise by distance: within 1 km of the area's center (LiteAPI). Names
+   match regardless of case, accents and hyphens ("Vieux-Montréal" = "vieux montreal"). Unrated hotels start at 0
+   and earn points like any other. The weights will be tuned with the evals.
 5. **Explain.** In a second, separate call, Claude sees only the top-ranked hotel records and returns a short reason
    for each as structured output. Claude never receives search results as a tool result.
 6. **Ground.** Code drops any hotel id the LLM returns that is not in the retrieved results, and keeps the ranked
@@ -163,7 +183,7 @@ Hotel data comes from [LiteAPI](https://www.liteapi.travel/). A local file stays
 
 | Provider | Source | Used for | From |
 |---|---|---|---|
-| `LiteAPIProvider` | LiteAPI sandbox | Real searches | Stage 5 |
+| `LiteAPIProvider` | LiteAPI sandbox: any city it covers, live prices and availability | Real searches (default) | Stage 5 |
 | `FixtureProvider` | Hand-built JSON dataset of ~30 Montreal hotels | Tests, evals, offline demos | Stage 1 |
 
 Both implement the same `HotelProvider` interface, so the agent does not change when the provider does.
@@ -174,10 +194,23 @@ The local file is kept for two reasons:
   score could mean a hotel sold out rather than a worse agent. On fixed data, a score change comes from your change.
 - **Stages 1–4 and the tests need no LiteAPI key or network**, and spend no API calls.
 
-`liteapi.py` translates LiteAPI's data into the `Hotel` model: it maps LiteAPI's amenity names onto the project's
-word list and returns prices in the requested currency. Soft traits such as "quiet" are not standard hotel fields,
-so until the attribute tagger arrives in stage 7, preferences do not change the ranking of LiteAPI hotels. Hotels in the local
-file carry hand-written tags.
+`liteapi.py` translates LiteAPI's data into the `Hotel` model. Facts checked against real sandbox responses:
+
+- **City names must match LiteAPI's spelling exactly** ("Montréal"), so the city is matched accent-insensitively
+  against LiteAPI's own city list first.
+- **Prices are totals for the stay**, so they are divided by the number of nights. Hotels with no rate for the
+  dates are unavailable and left out.
+- **Ratings are out of 10**, halved to 0–5; **0 means no score** (seen on hotels with hundreds of reviews), shown as
+  "unrated".
+- **Amenities** come from a hand-reviewed table of LiteAPI facility ids (113 of 820), reviewed against the full list:
+  keyword matching would turn "No parking available" into parking and "Upper floors accessible by stairs only"
+  into accessible.
+- **Soft traits** such as "quiet" are not LiteAPI fields. Until the stage 7 tagger, LiteAPI hotels are marked
+  "not checked" for them, and explanations say so instead of claiming the hotel has or lacks them.
+- **Each search considers up to 1,000 hotels.** Measured: the rates request takes ~9-13 s whatever the batch size,
+  and 1,000 adds about 2 s over 50.
+
+Requirements with no matching amenity word (e.g. an EV charger) are shown as a note instead of being dropped.
 
 ## Evaluation
 
@@ -242,17 +275,19 @@ uv run ruff format --check . # check formatting (drop --check to apply it)
 uv run pyright               # type check
 ```
 
-The tests above need no API key: the agent is tested with a fake Claude. To call the real API, copy
-`.env.example` to `.env` (never committed), fill in `ANTHROPIC_API_KEY` (and `LITEAPI_KEY` from stage 5),
-and load it with `--env-file`:
+The tests above need no API key: Claude and LiteAPI are replaced by fakes. To search for real, copy
+`.env.example` to `.env` (never committed) and fill in `ANTHROPIC_API_KEY` and `LITEAPI_KEY` (a free sandbox
+key from connect.nuitee.com), then load it with `--env-file`:
 
 ```bash
 cp .env.example .env
 uv run --env-file .env hotel-search 'a quiet hotel in Old Montreal under $200 with a gym for next weekend'
-uv run --env-file .env pytest -m live   # real Claude calls; about $0.01 per run
+uv run --env-file .env hotel-search --provider fixture '...'   # local Montreal test data, no LiteAPI key
+uv run --env-file .env pytest -m live   # real Claude and LiteAPI calls; about $0.02 per run
 ```
 
-A search makes two Claude calls (understand, explain) and costs about $0.004 with Haiku 4.5.
+A search makes two Claude calls (understand, explain), about $0.004 with Haiku 4.5, plus one $0.01 place lookup
+when an area is named.
 
 ## Roadmap
 
@@ -261,7 +296,7 @@ A search makes two Claude calls (understand, explain) and costs about $0.004 wit
 - [x] Stage 2: deterministic filtering and ranking, with unit tests
 - [x] Stage 3: agent loop (tool call → validate → retry → clarify)
 - [x] Stage 4: explanations, grounding check, CLI output
-- [ ] Stage 5: LiteAPI provider; real searches use live data from here on
+- [x] Stage 5: LiteAPI provider; real searches use live data from here on
 - [ ] Stage 6: eval set, runner and eval judge on the fixture data, with a recorded baseline
 - [ ] Stage 7: attribute tagger, so soft preferences such as "quiet" work on LiteAPI hotels
 - [ ] Later: follow-up searches, review summaries

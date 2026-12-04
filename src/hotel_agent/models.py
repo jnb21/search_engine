@@ -75,6 +75,9 @@ class SearchFilters(BaseModel):
     city: str
     country_code: CountryCode
     area: str | None = None
+    # Approximate center of `area`, from Claude. Both None when there is no area or it is unknown.
+    area_latitude: float | None = None
+    area_longitude: float | None = None
     check_in: date
     check_out: date
     guests: int = 2
@@ -82,6 +85,8 @@ class SearchFilters(BaseModel):
     currency: CurrencyCode
     required_amenities: list[Amenity] = Field(default_factory=list)
     preferences: list[Preference] = Field(default_factory=list)
+    # Requirements with no matching amenity word ("EV charger"), shown to the user, never filtered.
+    unsupported_requests: list[str] = Field(default_factory=list)
 
 
 class Hotel(BaseModel):
@@ -95,12 +100,16 @@ class Hotel(BaseModel):
     # None when the source has no neighbourhood data (LiteAPI); the area check may fill it in.
     area: str | None = None
     address: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     price_per_night: Decimal
     currency: CurrencyCode
     # Guest rating out of 5. None means unrated (LiteAPI sends 0 for hotels with no score).
     rating: float | None = Field(default=None, ge=0, le=5)
     amenities: list[Amenity]
-    tags: list[Preference] = Field(default_factory=list)
+    # Soft traits such as quiet. None means not checked (LiteAPI until the stage 7 tagger),
+    # which is different from an empty list (checked: none of them).
+    tags: list[Preference] | None = Field(default_factory=list)
     description: str
 
 
