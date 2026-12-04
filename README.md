@@ -4,7 +4,7 @@ Describe the stay you want in plain language, and an AI agent finds a few hotels
 
 The project only finds hotels. It does not book: once you like a hotel, you book it wherever you choose.
 
-> **Status:** stages 1–5 of 7 done. `hotel-search` searches real hotels in any city LiteAPI covers
+> **Status:** stages 1–6 of 7 done. `hotel-search` searches real hotels in any city LiteAPI covers
 > (live prices and availability), or the local Montreal test data with `--provider fixture`.
 
 ## Example
@@ -214,18 +214,36 @@ Requirements with no matching amenity word (e.g. an EV charger) are shown as a n
 
 ## Evaluation
 
-A small set of test queries (`evals/queries.jsonl`, ~15–20 cases) runs against the fixture provider. Each case
-lists the expected filters and the expected or forbidden hotels, and some cases expect a clarifying question.
+21 fixed requests (`evals/queries.jsonl`, readable in `evals/CASES.md`) run through the real `run_search` on the
+local Montreal data, twice each, with today fixed to 2026-12-03. Fixed data means a score change comes from a
+change in the agent, not from prices or availability moving.
 
-Metrics:
+| Metric | Baseline (Haiku 4.5) | How it is graded |
+|---|---|---|
+| **pass** | **90.5%** | All checks below, plus the expected outcome and hotels |
+| filters | 95.2% | Code: Claude's filters against the case's expected fields |
+| clarify | 95.2% | Code: asked a question if and only if needed |
+| constraints | 100% | Code: every hotel shown meets the expected budget and amenities, read from the data |
+| grounding | 100% | Code: no invented hotel, nothing cited outside the results |
+| **faithful** | **77.0%** | Judge (Sonnet 5.5): share of reasons fully supported by the hotel's data |
 
-- **Filter extraction accuracy:** did the LLM produce the right structured filters?
-- **Constraint satisfaction:** do all returned hotels meet the hard constraints?
-- **Grounding rate:** are all returned hotels real ones from the data? (target: 100%)
-- **Clarification correctness:** does the agent ask when, and only when, details are missing?
-- **Explanation faithfulness:** is each reason supported by the hotel's data? Graded by the eval judge.
+Details, failures and history are in [`evals/BASELINE.md`](evals/BASELINE.md). A full run costs about $0.48.
 
-Eval runs make real API calls, so the cost of a run is measured and reported.
+How the eval is kept honest:
+
+- **The graders are tested:** an oracle built from each case's expected answer, using the real ranking on the
+  real data, must pass all 21 cases; an empty run must fail all of them.
+- **The judge is tested:** 15 reasons with known verdicts (`evals/judge_checks.jsonl`), including subtle bad
+  ones ("calm" for a non-quiet hotel, "breakfast included") and honest good ones ("lacks quiet", "within budget").
+  It agrees with all 15. The first judge was too strict; its mistakes became new checks.
+- **Errors are not zeros:** API errors and timeouts go to `errors.jsonl`, never into the score.
+- **The harness is locked:** the runner, graders, judge and cases are fingerprinted; after any change the runner
+  refuses to run until the owner re-approves with `--approve-harness`.
+
+```bash
+uv run --env-file .env python -m evals.run_eval --variant v1   # measure a change against the baseline
+uv run python -m evals.cases                                    # regenerate CASES.md after editing cases
+```
 
 ## Planned layout
 
@@ -236,6 +254,7 @@ src/hotel_agent/
   models.py         # Pydantic models (SearchFilters, Hotel, Reason) and the word lists
   validation.py     # checks the schema cannot express: prices, guests, date order, past dates
   ranking.py        # hard filters, deterministic score, top 5
+  geo.py            # distances, for matching LiteAPI hotels to an area by radius
   session.py        # later: the last search, for follow-ups
   providers/
     base.py         # HotelProvider interface
@@ -245,9 +264,12 @@ offline/
   tag_hotels.py     # stage 7: tags hotels from their descriptions
 data/hotels.json    # fixture dataset for tests and evals
 evals/
-  queries.jsonl     # test queries with expected results
-  run_eval.py       # eval runner and metrics
-  judge.py          # Claude grades each reason against the hotel's data
+  queries.jsonl       # 21 test requests with expected answers (CASES.md is the readable version)
+  cases.py            # loads cases, generates CASES.md
+  grading.py          # code graders: filters, clarify, constraints, grounding
+  judge.py            # Sonnet 5.5 faithfulness judge; judge_checks.jsonl validates it
+  run_eval.py         # runner: concurrent, resumable, harness-locked; outputs in .claude/hillclimb/
+  BASELINE.md         # the recorded baseline and what failed
 tests/              # unit tests; the agent is tested with a fake Claude client
 pyproject.toml
 .env.example        # names the keys you need, with no values
@@ -297,7 +319,7 @@ when an area is named.
 - [x] Stage 3: agent loop (tool call → validate → retry → clarify)
 - [x] Stage 4: explanations, grounding check, CLI output
 - [x] Stage 5: LiteAPI provider; real searches use live data from here on
-- [ ] Stage 6: eval set, runner and eval judge on the fixture data, with a recorded baseline
+- [x] Stage 6: eval set, runner and eval judge on the fixture data, with a recorded baseline
 - [ ] Stage 7: attribute tagger, so soft preferences such as "quiet" work on LiteAPI hotels
 - [ ] Later: follow-up searches, review summaries
 - [ ] Stretch: HTTP API and a small web UI

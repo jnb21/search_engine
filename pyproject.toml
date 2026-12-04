@@ -19,6 +19,7 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # so tests can import the evals/ package
 # Live tests call the real Claude API and cost money; run them on purpose with `-m live`.
 addopts = "-m 'not live'"
 markers = ["live: calls the real Claude API (needs ANTHROPIC_API_KEY)"]
