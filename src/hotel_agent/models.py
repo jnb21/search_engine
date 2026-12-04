@@ -125,6 +125,8 @@ class Hotel(BaseModel):
     address: str | None = None
     latitude: float | None = None
     longitude: float | None = None
+    # A real photo from the provider (https only). None when there is none: never a stand-in.
+    photo_url: str | None = None
     price_per_night: Decimal
     currency: CurrencyCode
     # Guest rating out of 5. None means unrated (LiteAPI sends 0 for hotels with no score).

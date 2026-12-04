@@ -13,13 +13,14 @@ from datetime import date
 import anthropic
 from anthropic.types import Message
 
-from hotel_agent.agent import SearchResult, UnderstandingFailed, run_search
-from hotel_agent.providers.base import (
-    HotelProvider,
-    ProviderError,
-    UnknownCityError,
-    UnsupportedCurrencyError,
+from hotel_agent.agent import SearchResult, run_search
+from hotel_agent.formatting import (
+    EXPECTED_ERRORS,
+    NO_RESULTS_MESSAGE,
+    describe_filters,
+    friendly_error,
 )
+from hotel_agent.providers.base import HotelProvider
 from hotel_agent.providers.fixture import FixtureProvider
 from hotel_agent.providers.liteapi import LiteAPIProvider
 
@@ -31,9 +32,6 @@ NO_LITEAPI_KEY_MESSAGE = (
     "No LiteAPI key found. Put LITEAPI_KEY in .env, or search the local Montreal test data:\n"
     '  uv run --env-file .env hotel-search --provider fixture "your request"'
 )
-NO_RESULTS_MESSAGE = (
-    "No hotels match these filters. Try a higher budget or fewer required amenities."
-)
 
 
 def ask_user(question: str) -> str:
@@ -42,7 +40,7 @@ def ask_user(question: str) -> str:
 
 
 def format_results(result: SearchResult) -> str:
-    lines = [f"Searching: {_describe_filters(result)}"]
+    lines = [f"Searching: {describe_filters(result.filters)}"]
     if result.filters.unsupported_requests:
         unsupported = ", ".join(result.filters.unsupported_requests)
         lines.append(f"Note: I can't filter on: {unsupported}. Check it with the hotel.")
@@ -65,30 +63,6 @@ def format_results(result: SearchResult) -> str:
         )
         lines.append(f"   {item.reason}")
     return "\n".join(lines)
-
-
-def _describe_filters(result: SearchResult) -> str:
-    filters = result.filters
-    place = filters.city
-    if filters.area:
-        place += f" ({filters.area})"
-
-    parts = [place, _date_range(filters.check_in, filters.check_out)]
-    if filters.max_price_per_night is not None:
-        parts.append(f"≤ {filters.max_price_per_night} {filters.currency}/night")
-    if filters.required_amenities:
-        parts.append(", ".join(filters.required_amenities))
-    if filters.preferences:
-        parts.append("prefers " + ", ".join(filters.preferences))
-    return " · ".join(parts)
-
-
-def _date_range(check_in: date, check_out: date) -> str:
-    """'Dec 11–13' within a month, 'Dec 30–Jan 2' across months."""
-    start = f"{check_in.strftime('%b')} {check_in.day}"
-    if (check_in.year, check_in.month) == (check_out.year, check_out.month):
-        return f"{start}–{check_out.day}"
-    return f"{start}–{check_out.strftime('%b')} {check_out.day}"
 
 
 def main(
@@ -143,19 +117,8 @@ def main(
         result = run_search(
             request, today, create_message, ask_user, provider, known_areas=known_areas
         )
-    except UnderstandingFailed as error:
-        return _fail(f"Sorry, I could not turn that into a search: {error}")
-    except (UnsupportedCurrencyError, UnknownCityError, ProviderError) as error:
-        return _fail(str(error))
-    # Most specific first: these are all subclasses of anthropic.APIError.
-    except anthropic.AuthenticationError:
-        return _fail("The Anthropic API key was rejected. Check ANTHROPIC_API_KEY in .env.")
-    except anthropic.RateLimitError:
-        return _fail("Rate limited by the Anthropic API. Wait a moment and try again.")
-    except anthropic.APIConnectionError:
-        return _fail("Could not reach the Anthropic API. Check your internet connection.")
-    except anthropic.APIStatusError as error:
-        return _fail(f"The Anthropic API returned an error ({error.status_code}). Try again.")
+    except EXPECTED_ERRORS as error:
+        return _fail(friendly_error(error))
 
     print()
     print(format_results(result))
