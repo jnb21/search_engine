@@ -2,6 +2,8 @@
 
 Describe the stay you want in plain language, and an AI agent finds a few hotels that fit and explains why each one fits.
 
+The project only finds hotels. It does not book: once you like a hotel, you book it wherever you choose.
+
 > **Status:** design stage. This README records how the system will work; no code exists yet.
 
 ## Example
@@ -9,9 +11,9 @@ Describe the stay you want in plain language, and an AI agent finds a few hotels
 ```
 $ hotel-search "a quiet hotel in Old Montreal under $200 with a gym for next weekend"
 
-Searching: Montreal (Old Montreal) · Dec 11–13 · ≤ $200/night · gym · prefers quiet
+Searching: Montreal (Old Montreal) · Dec 11–13 · ≤ 200 CAD/night · gym · prefers quiet
 
-1. Hôtel Exemple — $179/night · ★ 4.6 · gym, wifi
+1. Hôtel Exemple — 179 CAD/night · ★ 4.6 · gym, wifi
    Tucked on a side street away from the Place Jacques-Cartier crowds, with an on-site gym.
 2. ...
 ```
@@ -26,7 +28,7 @@ The example above is illustrative. Real output will come from the data layer.
 |---|---|
 | Understands the request and turns it into search filters | Validates the filters (dates, prices, amenity names) |
 | Asks a follow-up when essential details are missing | Filters and ranks hotels deterministically |
-| Writes a one-sentence reason for each pick | Checks that every hotel shown really came from the data |
+| Writes a one-sentence reason for each hotel shown | Checks that every hotel shown really came from the data |
 
 ## How a request flows
 
@@ -35,9 +37,9 @@ user text
    │
    ▼
 1. Understand (LLM) ──► calls search_hotels tool with structured filters
-   │                     (or asks a clarifying question if city/dates are missing)
+   │                     (or ask_clarifying_question if city/dates are missing)
    ▼
-2. Validate (code) ───► Pydantic model; errors go back to the LLM to fix (capped retries)
+2. Validate (code) ───► Pydantic model; errors go back to the LLM to fix (at most 2 retries)
    │
    ▼
 3. Retrieve (code) ───► HotelProvider: fixture dataset or LiteAPI sandbox
@@ -46,30 +48,57 @@ user text
 4. Filter + rank (code) ► hard constraints, then a deterministic score
    │
    ▼
-5. Explain (LLM) ─────► structured output: [{hotel_id, reason}] for the top picks
+5. Explain (LLM) ─────► structured output: [{hotel_id, reason}] for the top hotels
    │
    ▼
 6. Ground (code) ─────► drop any hotel_id not in the results; render name/price/amenities from data
    │
    ▼
-ranked picks with explanations
+ranked hotels with explanations
 ```
 
-1. **Understand.** Claude receives the request and today's date, and calls a `search_hotels` tool whose strict
-   JSON schema covers city, area, check-in/check-out, guests, max price per night, currency, required amenities
-   and soft preferences (e.g. "quiet"). If the city or dates are missing, it asks the user instead of guessing.
-2. **Validate.** The tool input is parsed into a Pydantic `SearchFilters` model. Dates must be valid ISO dates,
-   check-in must not be in the past, check-out must come after check-in, prices must be positive, and amenities
-   are normalized to a known vocabulary. Invalid input goes back to Claude as a tool error so it can correct itself.
+1. **Understand.** Claude receives the request and today's date, and two tools with strict JSON schemas (see
+   [Claude calls and tools](#claude-calls-and-tools)). `search_hotels` covers city, area, check-in/check-out, guests,
+   max price per night, currency, required amenities and soft preferences (e.g. "quiet"). Amenities and preferences
+   come from fixed word lists, so Claude can only pick words the ranker can match. With no currency named, Claude uses
+   the city's local currency; with no guest count, 2. If the city or dates are missing, Claude calls
+   `ask_clarifying_question` instead of guessing.
+2. **Validate.** The tool input is parsed into a Pydantic `SearchFilters` model. The strict schema fixes the shape;
+   code checks what a schema cannot: prices and guest counts above zero, check-out after check-in, and check-in not
+   before today. Today's date is passed in, the same date Claude was given. Invalid input goes back to Claude as a
+   tool error so it can correct itself, at most twice.
 3. **Retrieve.** A `HotelProvider` interface hides where hotel data comes from (see [Data layer](#data-layer)).
-4. **Filter and rank.** Hard filters remove hotels that break a constraint, then a deterministic score orders the rest
-   by rating, preference matches and distance. The same input always gives the same order.
-5. **Explain.** Claude sees only the top-ranked hotel records and returns a short reason for each pick as structured output.
-6. **Ground.** Code rejects any hotel id the LLM returns that is not in the retrieved results. Name, price and
-   amenities are always rendered from the data, never from LLM text.
+   Every provider returns hotels in the requested city, priced in the requested currency.
+4. **Filter and rank.** Hard filters remove hotels over the budget or missing a required amenity. A score orders the
+   rest: the rating (0–5), plus 1 per matched preference, plus 1 if the area matches. Ties go to the cheaper hotel,
+   then the hotel id, so the same input always gives the same order. The top 5 move on. Distance is not used yet,
+   because the data has no coordinates, and the weights will be tuned with the evals.
+5. **Explain.** In a second, separate call, Claude sees only the top-ranked hotel records and returns a short reason
+   for each as structured output. Claude never receives search results as a tool result.
+6. **Ground.** Code drops any hotel id the LLM returns that is not in the retrieved results, and keeps the ranked
+   order. Name, price and amenities are always rendered from the data, never from LLM text.
 
 The agent loop is a hand-written loop over the Claude Messages API rather than an SDK helper, so each step
 (validation errors, retries, grounding) is explicit and easy to follow.
+
+## Claude calls and tools
+
+Claude can call two tools, both in step 1. It calls at most one per reply.
+
+| Tool | Claude calls it when | What code does with it |
+|---|---|---|
+| `search_hotels` | The city and dates are known | Validates the filters. If they are valid, code runs steps 3–6; if not, the error goes back to Claude |
+| `ask_clarifying_question` | The city or dates are missing | Shows the question to the user |
+
+The other Claude calls use structured output and no tools:
+
+| Call | When | Returns |
+|---|---|---|
+| Explain | Step 5 of each search | `{hotel_id, reason}` for each top hotel |
+| Eval judge | During eval runs | Whether each reason is supported by the hotel's data |
+| Attribute tagger | Offline, when hotel data changes | Tags such as "quiet" for each hotel |
+
+Every other step is a plain function that code calls. A search makes at most two Claude calls, plus retries.
 
 ## Agent components
 
@@ -79,8 +108,8 @@ The system has one agent. Claude makes choices only in step 1. Plain code runs e
 |---|---|
 | Perception | Claude reads the request and today's date, then the tool results and validation errors |
 | Orchestrator | `agent.py`: code fixes the step order and caps retries; Claude does not plan the steps |
-| Communication | Typed contracts: the `search_hotels` schema, tool results (validation failures go back as errors), and the Pydantic models passed between steps |
-| Action | Read-only: search hotels, ask a clarifying question, show the picks. Nothing is booked or changed |
+| Communication | Typed contracts: the two tool schemas, tool results (validation failures go back as errors), and the Pydantic models passed between steps |
+| Action | Read-only: search hotels, ask a clarifying question, show the results. Nothing is booked or changed |
 | Verification | Pydantic validation, hard filters and the grounding check |
 | Learning | Within a request, Claude fixes its filters after validation errors. Across versions, learning is the eval loop: a failure found in evals or real use becomes a new eval case, then the prompt, schema or ranking is changed and measured against the baseline. Nothing is remembered between users |
 
@@ -96,15 +125,15 @@ cost and risk. Most roles are plain code or a single LLM call, not a separate ag
 | 3 | Ranker | Applies hard filters, then a deterministic score | Code | Stage 2 |
 | 4 | Grounding check | Drops any hotel id that is not in the results | Code | Stage 4 |
 | 5 | Clarifier | Asks a question when the city or dates are missing | LLM, same call as rank 1 | Stage 3 |
-| 6 | Explainer | Writes a one-sentence reason for each pick | LLM, one structured-output call | Stage 4 |
+| 6 | Explainer | Writes a one-sentence reason for each top hotel | LLM, one structured-output call | Stage 4 |
 | 7 | Eval judge | Grades whether each reason is supported by the hotel's data | LLM, during evals only | Stage 5 |
 | 8 | Attribute tagger | Tags hotels with soft traits such as "quiet" from their descriptions, ahead of time, so ranking stays deterministic | LLM, offline | With stage 6 |
 | 9 | Refinement | Handles follow-ups such as "cheaper" or "closer to the metro" by adjusting the last search | LLM, multi-turn | Stretch |
-| 10 | Review summarizer | Summarizes guest reviews for each pick | LLM | Later, if the provider returns reviews |
-| 11 | LLM planner | Lets Claude choose the order of steps | — | Not planned: swaps exact code for guesses |
-| 12 | Preference memory | Remembers a user's tastes across searches | — | Not planned: storage and privacy cost for little gain |
-| 13 | Booking | Books a room | — | Not planned: real payments and side effects |
-| 14 | Price watcher | Re-checks prices on a schedule and sends alerts | — | Not planned: out of scope |
+| 10 | Review summarizer | Summarizes guest reviews for each top hotel | LLM | Later, if the provider returns reviews |
+| 11 | LLM planner | Lets Claude choose the order of steps | — | Not planned: swaps exact code for guesses, and with only search and clarify there is nothing to route |
+| 12 | Preference memory | Remembers a user's tastes across searches | — | Out of scope: the project only finds hotels |
+| 13 | Booking | Books a room | — | Out of scope: you book wherever you choose |
+| 14 | Price watcher | Re-checks prices on a schedule and sends alerts | — | Out of scope: the project only finds hotels |
 
 ## Data layer
 
@@ -123,9 +152,10 @@ lists the expected filters and the expected or forbidden hotels, and some cases 
 Metrics:
 
 - **Filter extraction accuracy:** did the LLM produce the right structured filters?
-- **Constraint satisfaction:** do all returned picks meet the hard constraints?
-- **Grounding rate:** are all picks real hotels from the data? (target: 100%)
+- **Constraint satisfaction:** do all returned hotels meet the hard constraints?
+- **Grounding rate:** are all returned hotels real ones from the data? (target: 100%)
 - **Clarification correctness:** does the agent ask when, and only when, details are missing?
+- **Explanation faithfulness:** is each reason supported by the hotel's data? Graded by the eval judge.
 
 Eval runs make real API calls, so the cost of a run is measured and reported.
 
@@ -133,21 +163,29 @@ Eval runs make real API calls, so the cost of a run is measured and reported.
 
 ```
 src/hotel_agent/
-  cli.py            # command-line entry point
-  agent.py          # agent loop: understand → validate → retrieve → rank → explain → ground
-  models.py         # Pydantic models (SearchFilters, Hotel, Pick)
-  validation.py     # date/price/amenity checks
-  ranking.py        # deterministic filtering and scoring
+  cli.py            # command-line entry point; shows results and asks clarifying questions
+  agent.py          # orchestrator, call 1 (understand), call 2 (explain), grounding
+  models.py         # Pydantic models (SearchFilters, Hotel, Reason) and the word lists
+  validation.py     # checks the schema cannot express: prices, guests, date order, past dates
+  ranking.py        # hard filters, deterministic score, top 5
+  session.py        # later: the last search, for follow-ups
   providers/
     base.py         # HotelProvider interface
     fixture.py      # local JSON dataset
-    liteapi.py      # LiteAPI sandbox client
+    liteapi.py      # stage 6: LiteAPI sandbox client
+offline/
+  tag_hotels.py     # with stage 6: tags hotels from their descriptions
 data/hotels.json    # fixture dataset
 evals/
   queries.jsonl     # test queries with expected results
   run_eval.py       # eval runner and metrics
-tests/              # unit tests
+  judge.py          # Claude grades each reason against the hotel's data
+tests/              # unit tests; the agent is tested with a fake Claude client
+pyproject.toml
+.env.example        # names the keys you need, with no values
 ```
+
+Stages 1–5 need about 20 files, counting the empty `__init__.py` files and the tests; the later items add 4.
 
 ## Tech stack
 
@@ -155,6 +193,7 @@ tests/              # unit tests
 - [Anthropic Python SDK](https://github.com/anthropics/anthropic-sdk-python): Claude Haiku 4.5 (`claude-haiku-4-5`)
   for tool calling and structured output, chosen for low cost and latency so evals can run often
 - Pydantic for validation, pytest for tests, ruff for linting
+- Code style: readable over short. Dense one-line comprehensions are written as plain loops.
 
 ## Setup
 
@@ -170,6 +209,7 @@ Coming in stage 1. You will need:
 - [ ] Stage 2: deterministic filtering and ranking, with unit tests
 - [ ] Stage 3: agent loop (tool call → validate → retry → clarify)
 - [ ] Stage 4: explanations, grounding check, CLI output
-- [ ] Stage 5: eval set and runner, with a recorded baseline
-- [ ] Stage 6: LiteAPI sandbox provider
+- [ ] Stage 5: eval set, runner and eval judge, with a recorded baseline
+- [ ] Stage 6: LiteAPI sandbox provider and the attribute tagger
+- [ ] Later: follow-up searches, review summaries
 - [ ] Stretch: HTTP API and a small web UI
