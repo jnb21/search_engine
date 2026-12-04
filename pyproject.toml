@@ -5,6 +5,7 @@ description = "Agentic hotel search: describe a stay in plain language, get a fe
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.17.0",
     "pydantic>=2.14.4",
 ]
 
@@ -14,6 +15,9 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Live tests call the real Claude API and cost money; run them on purpose with `-m live`.
+addopts = "-m 'not live'"
+markers = ["live: calls the real Claude API (needs ANTHROPIC_API_KEY)"]
 
 [tool.ruff]
 line-length = 100
