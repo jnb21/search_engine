@@ -53,6 +53,11 @@ MAX_SESSIONS = 10  # searches running or waiting at once: a cap on API spend
 SESSION_TTL_S = 300  # how long a search waits for an answer
 STREAM_WAIT_S = 120  # longest gap between two events before the stream gives up
 
+NOT_BUILT_PAGE = (
+    "<!doctype html><title>Agentic Hotel Search</title>"
+    "<p>The web page is not built yet. Try the API at <a href='/docs'>/docs</a>.</p>"
+)
+
 ProviderName = Literal["liteapi", "fixture"]
 log = logging.getLogger(__name__)
 
@@ -98,7 +103,8 @@ def create_app(
     if providers is None:
         providers = _real_providers()
 
-    app = FastAPI(title="Agentic Hotel Search", docs_url=None, redoc_url=None)
+    # /docs is FastAPI's interactive API page: handy locally, and the server is localhost-only.
+    app = FastAPI(title="Agentic Hotel Search", docs_url="/docs", redoc_url=None)
     sessions: dict[str, Session] = {}
     lock = threading.Lock()
 
@@ -183,8 +189,10 @@ def create_app(
     def index() -> str:
         # Cache-busting: the CSS/JS links carry a hash of their content, so browsers
         # (Safari especially) never show a new page with an old stylesheet.
-        html = (WEB_DIR / "index.html").read_text()
-        return html.replace("{{v}}", _asset_version())
+        page = WEB_DIR / "index.html"
+        if not page.exists():
+            return NOT_BUILT_PAGE
+        return page.read_text().replace("{{v}}", _asset_version())
 
     if WEB_DIR.exists():
         app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")

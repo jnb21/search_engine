@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agentic Hotel Search</title>
+  <meta name="description" content="Describe the stay you want in plain language. An agent searches hotel data and explains why each hotel fits.">
+  <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1420" media="(prefers-color-scheme: dark)">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=Inter+Tight:wght@600&family=Inter:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/static/tokens.css?v={{v}}">
+  <link rel="stylesheet" href="/static/app.css?v={{v}}">
+  <script src="/static/app.js?v={{v}}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#request">Skip to the search</a>
+
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <a class="brand" href="/" aria-label="Agentic Hotel Search, home">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__name">Agentic Hotel Search</span>
+      </a>
+      <nav class="topbar__nav" aria-label="Page">
+        <a class="link" href="#how">How it works</a>
+        <fieldset class="source" aria-describedby="source-hint">
+          <legend class="visually-hidden">Hotel data</legend>
+          <label class="source__option">
+            <input type="radio" name="provider" value="liteapi" data-provider>
+            <span>Live</span>
+          </label>
+          <label class="source__option">
+            <input type="radio" name="provider" value="fixture" data-provider>
+            <span>Test data</span>
+          </label>
+        </fieldset>
+        <span id="source-hint" class="visually-hidden">Live searches real hotels with LiteAPI. Test data searches 30 local Montreal hotels.</span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="search" aria-labelledby="page-title">
+      <h1 id="page-title">Describe your stay. <span class="h1-second">Get hotels that fit.</span></h1>
+      <p class="lead">An agent reads your request, searches hotel data and explains each pick. Prices, ratings and amenities come from the data; only the one-line reasons are written by Claude.</p>
+
+      <form class="search__form" data-search-form novalidate>
+        <label class="field-label" for="request">What are you looking for?</label>
+        <div class="search__box">
+          <textarea id="request" name="request" rows="2" maxlength="500" required
+            placeholder="A quiet hotel in Old Montreal under $200 with a gym for next weekend"></textarea>
+          <button class="btn btn--primary" type="submit" data-search-button>Search hotels</button>
+        </div>
+        <p class="hint" data-source-label>Searching live hotel data.</p>
+      </form>
+
+      <div class="examples" aria-label="Example requests">
+        <span class="examples__label">Try:</span>
+        <button type="button" class="chip chip--button" data-example>A quiet hotel in Old Montreal under $200 with a gym for next weekend</button>
+        <button type="button" class="chip chip--button" data-example>A hotel in Shibuya with breakfast for next weekend</button>
+        <button type="button" class="chip chip--button" data-example>Somewhere calm in Vieux-Montréal with parking</button>
+      </div>
+    </section>
+
+    <section class="progress" data-progress hidden aria-live="polite" aria-label="Search progress">
+      <ol class="progress__steps">
+        <li data-step="understanding">Understanding your request</li>
+        <li data-step="searching">Finding hotels</li>
+        <li data-step="explaining">Explaining the picks</li>
+      </ol>
+    </section>
+
+    <section class="question" data-question hidden aria-labelledby="question-text">
+      <p class="question__label">One question before searching</p>
+      <p class="question__text" id="question-text" data-question-text></p>
+      <form class="question__form" data-answer-form novalidate>
+        <label class="visually-hidden" for="answer">Your answer</label>
+        <input id="answer" name="answer" type="text" maxlength="500" autocomplete="off" required>
+        <button class="btn btn--primary" type="submit" data-answer-button>Send answer</button>
+      </form>
+    </section>
+
+    <section class="notice notice--error" data-error hidden role="alert">
+      <p data-error-text></p>
+      <button class="btn btn--secondary" type="button" data-retry>Edit your request</button>
+    </section>
+
+    <section class="results" data-results hidden aria-labelledby="results-title">
+      <h2 id="results-title" class="visually-hidden">Hotels</h2>
+      <p class="understood"><span class="understood__label">Understood as</span> <span class="understood__text" data-summary></span></p>
+      <p class="notice notice--note" data-unsupported hidden></p>
+      <p class="notice" data-no-results hidden></p>
+      <ol class="cards" data-cards></ol>
+    </section>
+
+    <section class="how" id="how" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+      <p class="how__intro">Claude does the language. Plain code does everything that must be exact.</p>
+      <ol class="how__steps">
+        <li><span class="who who--claude">Claude</span><span><strong>Understand.</strong> Turns your words into search filters, or asks one question if the city or dates are missing.</span></li>
+        <li><span class="who">Code</span><span><strong>Validate.</strong> Checks dates, budget and amenity names; sends any mistake back for Claude to fix.</span></li>
+        <li><span class="who">Code</span><span><strong>Search.</strong> Fetches hotels with live prices, and the ones near the area you named.</span></li>
+        <li><span class="who">Code</span><span><strong>Rank.</strong> Drops hotels over budget or missing an amenity, then scores the rest the same way every time.</span></li>
+        <li><span class="who who--claude">Claude</span><span><strong>Explain.</strong> Writes one sentence per hotel, using only that hotel's data.</span></li>
+        <li><span class="who">Code</span><span><strong>Ground.</strong> Shows only hotels that were really found; everything but the sentence comes from the data.</span></li>
+      </ol>
+      <p class="how__evals">Measured on 21 test requests, twice each: every check passes, and 91% of the reasons are fully supported by the hotel's data. <a class="link" href="https://github.com/jnb21/search_engine#evaluation">See the evaluation</a></p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <p>Searches use Claude Haiku 4.5 and LiteAPI sandbox data. Finding hotels only; book them wherever you like.</p>
+    </div>
+  </footer>
+</body>
+</html>
