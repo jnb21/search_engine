@@ -12,6 +12,14 @@ class UnsupportedCurrencyError(Exception):
     """The provider cannot return prices in the requested currency."""
 
 
+class UnknownCityError(Exception):
+    """The provider has no city by that name in that country."""
+
+
+class ProviderError(Exception):
+    """The provider could not be reached or refused the request (bad key, rate limit, outage)."""
+
+
 class HotelProvider(Protocol):
     """Any class with a matching `search` method is a provider; no inheritance needed."""
 

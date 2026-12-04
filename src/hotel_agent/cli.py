@@ -41,9 +41,10 @@ def format_results(result: SearchResult) -> str:
     for position, item in enumerate(result.items, start=1):
         hotel = item.ranked.hotel
         amenities = ", ".join(hotel.amenities)
+        rating = f"★ {hotel.rating}" if hotel.rating is not None else "unrated"
         lines.append(
             f"{position}. {hotel.name} — {hotel.price_per_night} {hotel.currency}/night"
-            f" · ★ {hotel.rating} · {amenities}"
+            f" · {rating} · {amenities}"
         )
         lines.append(f"   {item.reason}")
     return "\n".join(lines)

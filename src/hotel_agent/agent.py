@@ -46,6 +46,10 @@ SEARCH_HOTELS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "city": {"type": "string", "description": "City name, e.g. Montreal."},
+        "country_code": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2 code of the city's country, e.g. CA for Montreal.",
+        },
         "area": {
             "anyOf": [{"type": "string"}, {"type": "null"}],
             "description": "Neighbourhood the user asked for, or null.",
@@ -74,6 +78,7 @@ SEARCH_HOTELS_SCHEMA: dict[str, Any] = {
     },
     "required": [
         "city",
+        "country_code",
         "area",
         "check_in",
         "check_out",
@@ -449,8 +454,12 @@ def fallback_reason(item: RankedHotel) -> str:
     parts = []
     if item.matched_preferences:
         parts.append("Matches: " + ", ".join(item.matched_preferences))
-    parts.append(f"In {hotel.area}")
-    parts.append(f"rated {hotel.rating} out of 5")
+    if hotel.area is not None:
+        parts.append(f"In {hotel.area}")
+    if hotel.rating is not None:
+        parts.append(f"rated {hotel.rating} out of 5")
+    else:
+        parts.append("not yet rated")
     return "; ".join(parts) + "."
 
 

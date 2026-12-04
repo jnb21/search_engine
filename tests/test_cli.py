@@ -14,6 +14,7 @@ TOP_IDS = ["mtl-001", "mtl-003", "mtl-002", "mtl-008", "mtl-017"]
 
 SEARCH_INPUT = {
     "city": "Montreal",
+    "country_code": "CA",
     "area": "Old Montreal",
     "check_in": "2026-12-11",
     "check_out": "2026-12-13",

@@ -9,6 +9,7 @@ TODAY = date(2026, 12, 3)
 def make_filters(**overrides):
     data = {
         "city": "Montreal",
+        "country_code": "CA",
         "check_in": "2026-12-11",
         "check_out": "2026-12-13",
         "currency": "CAD",

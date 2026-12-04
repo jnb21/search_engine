@@ -4,12 +4,19 @@ import pytest
 
 from hotel_agent.models import Hotel, SearchFilters
 from hotel_agent.providers.fixture import FixtureProvider
-from hotel_agent.ranking import TOP_N, passes_hard_filters, rank_hotels, score_hotel
+from hotel_agent.ranking import (
+    TOP_N,
+    UNRATED_RATING,
+    passes_hard_filters,
+    rank_hotels,
+    score_hotel,
+)
 
 
 def make_filters(**overrides):
     data = {
         "city": "Montreal",
+        "country_code": "CA",
         "check_in": "2026-12-11",
         "check_out": "2026-12-13",
         "currency": "CAD",
@@ -197,3 +204,27 @@ def test_example_query_on_the_fixture_dataset():
     assert ids(ranked) == ["mtl-001", "mtl-003", "mtl-002", "mtl-008", "mtl-017"]
     assert ranked[0].score == pytest.approx(6.6)
     assert ranked[2].hotel.price_per_night == Decimal("200.00")
+
+
+# --- Hotels from sources without area or rating data (LiteAPI) ---
+
+
+def test_hotel_without_an_area_gets_no_area_bonus():
+    ranked = score_hotel(make_hotel(rating=4.0, area=None), make_filters(area="Old Montreal"))
+
+    assert ranked.area_matched is False
+    assert ranked.score == pytest.approx(4.0)
+
+
+def test_unrated_hotel_starts_at_zero():
+    ranked = score_hotel(make_hotel(rating=None), make_filters())
+
+    assert UNRATED_RATING == 0
+    assert ranked.score == pytest.approx(0.0)
+
+
+def test_unrated_hotel_earns_points_like_any_other():
+    hotel = make_hotel(rating=None, area="Old Montreal", tags=["quiet", "historic"])
+    filters = make_filters(area="Old Montreal", preferences=["quiet", "historic"])
+
+    assert score_hotel(hotel, filters).score == pytest.approx(3.0)  # 0 + 2 preferences + area

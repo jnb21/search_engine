@@ -14,6 +14,9 @@ TOP_N = 5
 # Kept as named constants so the evals in stage 6 can tune them.
 PREFERENCE_WEIGHT = 1
 AREA_WEIGHT = 1
+# An unrated hotel starts at 0 and earns points like any other hotel (preferences, area).
+# LiteAPI sends 0 for hotels with no score; we never present an unknown rating as good.
+UNRATED_RATING = 0.0
 
 
 @dataclass(frozen=True)
@@ -48,10 +51,11 @@ def score_hotel(hotel: Hotel, filters: SearchFilters) -> RankedHotel:
             matched_preferences.append(preference)
 
     area_matched = False
-    if filters.area is not None:
+    if filters.area is not None and hotel.area is not None:
         area_matched = normalize_place_name(filters.area) == normalize_place_name(hotel.area)
 
-    score = hotel.rating + PREFERENCE_WEIGHT * len(matched_preferences)
+    rating = hotel.rating if hotel.rating is not None else UNRATED_RATING
+    score = rating + PREFERENCE_WEIGHT * len(matched_preferences)
     if area_matched:
         score += AREA_WEIGHT
 

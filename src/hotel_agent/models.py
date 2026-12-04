@@ -63,6 +63,9 @@ def normalize_place_name(name: str) -> str:
 # ISO 4217 code such as "CAD" or "USD".
 CurrencyCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
 
+# ISO 3166-1 alpha-2 code such as "CA" or "JP".
+CountryCode = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
+
 
 class SearchFilters(BaseModel):
     """What the user asked for, as structured filters."""
@@ -70,6 +73,7 @@ class SearchFilters(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     city: str
+    country_code: CountryCode
     area: str | None = None
     check_in: date
     check_out: date
@@ -88,10 +92,13 @@ class Hotel(BaseModel):
     id: str
     name: str
     city: str
-    area: str
+    # None when the source has no neighbourhood data (LiteAPI); the area check may fill it in.
+    area: str | None = None
+    address: str | None = None
     price_per_night: Decimal
     currency: CurrencyCode
-    rating: float = Field(ge=0, le=5)
+    # Guest rating out of 5. None means unrated (LiteAPI sends 0 for hotels with no score).
+    rating: float | None = Field(default=None, ge=0, le=5)
     amenities: list[Amenity]
     tags: list[Preference] = Field(default_factory=list)
     description: str

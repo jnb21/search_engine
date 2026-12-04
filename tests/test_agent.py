@@ -40,6 +40,7 @@ TODAY = date(2026, 12, 3)  # a Thursday
 
 VALID_SEARCH = {
     "city": "Montreal",
+    "country_code": "CA",
     "area": "Old Montreal",
     "check_in": "2026-12-11",
     "check_out": "2026-12-13",
