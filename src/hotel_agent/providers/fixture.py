@@ -23,6 +23,13 @@ class FixtureProvider:
     def __init__(self, path: Path = DEFAULT_PATH) -> None:
         self._hotels = _load_hotels(path)
 
+    def areas(self) -> list[str]:
+        """Distinct area names in the dataset, for the system prompt. Not part of HotelProvider."""
+        names = set()
+        for hotel in self._hotels:
+            names.add(hotel.area)
+        return sorted(names)
+
     def search(self, filters: SearchFilters) -> list[Hotel]:
         if filters.currency != FIXTURE_CURRENCY:
             raise UnsupportedCurrencyError(

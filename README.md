@@ -4,8 +4,9 @@ Describe the stay you want in plain language, and an AI agent finds a few hotels
 
 The project only finds hotels. It does not book: once you like a hotel, you book it wherever you choose.
 
-> **Status:** stages 1–2 of 7 done: data models, validation, the local hotel dataset and its provider, and
-> deterministic filtering and ranking, with tests. No Claude calls yet; they arrive in stage 3.
+> **Status:** stages 1–3 of 7 done: data models, validation, the local hotel dataset and its provider,
+> deterministic filtering and ranking, and the agent loop that turns a request into validated filters
+> (or asks a question). Explanations and the CLI arrive in stage 4.
 
 ## Example
 
@@ -85,7 +86,10 @@ The agent loop is a hand-written loop over the Claude Messages API rather than a
 
 ## Claude calls and tools
 
-Claude can call two tools, both in step 1. It calls at most one per reply.
+Claude can call two tools, both in step 1. It calls exactly one per reply: the request sets `tool_choice` to
+`any` (a tool call is required) with parallel calls disabled. Models that reject `any` (Opus 5.5, Sonnet 5.5)
+get `auto`, and code nudges Claude back if it replies with text. Measured on Haiku 4.5 with `auto`, about one
+reply in three was plain text even with a prompt rule against it; with `any`, none were.
 
 | Tool | Claude calls it when | What code does with it |
 |---|---|---|
@@ -222,15 +226,21 @@ uv run ruff format --check . # check formatting (drop --check to apply it)
 uv run pyright               # type check
 ```
 
-API keys are not needed yet. From stage 3, copy `.env.example` to `.env` (never committed) and fill in
-`ANTHROPIC_API_KEY`; from stage 5, also `LITEAPI_KEY`.
+The tests above need no API key: the agent is tested with a fake Claude. To call the real API, copy
+`.env.example` to `.env` (never committed), fill in `ANTHROPIC_API_KEY` (and `LITEAPI_KEY` from stage 5),
+and load it with `--env-file`:
+
+```bash
+cp .env.example .env
+uv run --env-file .env pytest -m live   # real Claude calls; about $0.01 per run
+```
 
 ## Roadmap
 
 - [x] Design and README
 - [x] Stage 1: project skeleton, models, fixture dataset, provider interface, tests
 - [x] Stage 2: deterministic filtering and ranking, with unit tests
-- [ ] Stage 3: agent loop (tool call → validate → retry → clarify)
+- [x] Stage 3: agent loop (tool call → validate → retry → clarify)
 - [ ] Stage 4: explanations, grounding check, CLI output
 - [ ] Stage 5: LiteAPI provider; real searches use live data from here on
 - [ ] Stage 6: eval set, runner and eval judge on the fixture data, with a recorded baseline
