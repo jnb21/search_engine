@@ -137,11 +137,23 @@ p {
   letter-spacing: var(--tracking-display);
 }
 
+/* A teal tile with a ring: reads as a pin or a place, at 28px. */
 .brand__mark {
-  width: 14px;
-  height: 14px;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  background: linear-gradient(135deg, var(--accent), var(--accent-text));
+  box-shadow: var(--shadow-rest);
+}
+
+.brand__mark::after {
+  content: "";
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  border: 3px solid var(--accent);
+  border: 2.5px solid var(--on-accent);
 }
 
 .topbar__nav {
@@ -149,12 +161,6 @@ p {
   align-items: center;
   gap: var(--s-4);
   font-size: var(--t-small);
-}
-
-.topbar__nav .link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--btn-h);
 }
 
 /* The data-source switch: two radios styled as a segmented pill. */
@@ -208,18 +214,48 @@ p {
 /* ---------- Search ---------- */
 
 main {
-  padding-block: var(--s-7) var(--s-8);
+  padding-bottom: var(--s-8);
 }
 
-.search h1 {
+/* The hero band: full width, a soft teal wash that fades into the page, so the search reads
+   as the one thing to do here. The content stays in the 760px column. */
+.hero {
+  padding-block: var(--s-7);
+  background:
+    radial-gradient(ellipse 70% 90% at 85% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--accent-soft), var(--bg));
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-4);
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--accent-text);
+  font-size: var(--t-label);
+  font-weight: var(--w-medium);
+}
+
+.eyebrow__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.hero h1 {
   font-size: var(--t-h1);
   text-wrap: balance;
 }
 
-/* Two sentences, two lines: the second in the muted colour, its own sentence. */
+/* Two sentences, two lines: the second in the accent, its own sentence. */
 .h1-second {
   display: block;
-  color: var(--muted);
+  color: var(--accent-text);
 }
 
 .lead {
@@ -247,7 +283,7 @@ main {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
-  box-shadow: var(--shadow-rest);
+  box-shadow: var(--shadow-lift);
   transition: border-color var(--m-out) var(--ease);
 }
 
@@ -631,59 +667,6 @@ main {
   padding: 0;
 }
 
-/* ---------- How it works ---------- */
-
-.how {
-  margin-top: var(--s-8);
-  padding-top: var(--s-6);
-  border-top: 1px solid var(--border);
-}
-
-.how h2 {
-  font-size: var(--t-h2);
-}
-
-.how__intro {
-  margin-top: var(--s-2);
-  color: var(--muted);
-}
-
-.how__steps {
-  list-style: none;
-  margin: var(--s-5) 0 0;
-  padding: 0;
-  display: grid;
-  gap: var(--s-3);
-}
-
-.how__steps li {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  gap: var(--s-3);
-  align-items: baseline;
-}
-
-.who {
-  justify-self: start;
-  font-weight: var(--w-medium);
-  font-size: var(--t-label);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 0 var(--s-2);
-}
-
-.who--claude {
-  color: var(--accent-text);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.how__evals {
-  margin-top: var(--s-5);
-  font-size: var(--t-small);
-  color: var(--muted);
-}
-
 /* ---------- Footer ---------- */
 
 .footer {
@@ -693,11 +676,22 @@ main {
   color: var(--muted);
 }
 
+/* A link inside a sentence: sized by the text (WCAG exempts inline links from target size). */
+.link--inline {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+}
+
 /* ---------- Phones ---------- */
 
 @media (max-width: 639px) {
   main {
-    padding-block: var(--s-6) var(--s-7);
+    padding-bottom: var(--s-7);
+  }
+
+  .hero {
+    padding-block: var(--s-6);
   }
 
   .brand__name {
@@ -732,8 +726,3 @@ main {
   }
 }
 
-@media (max-width: 399px) {
-  .topbar__nav .link {
-    display: none; /* the section is one scroll away; the switch matters more */
-  }
-}

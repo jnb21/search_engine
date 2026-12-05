@@ -34,14 +34,14 @@ The source of truth for the web UI. Every build step reads it; nothing here chan
 ## Layout and motion
 
 - **Width:** a single centered column, **max 760px**, with a 16px side gutter on phones.
-- **Navigation:** a minimal top bar: project name on the left; on the right, a "How it works" link and a **data source switch** (Live: LiteAPI / Test data: local Montreal).
+- **Navigation:** a minimal top bar: a teal tile mark and the project name on the left; on the right, a **data source switch** (Live: LiteAPI / Test data: local Montreal).
 - **Motion:** subtle. Results fade in one by one; a calm progress indicator shows the agent's steps during the 6–12 s search; small hovers. `prefers-reduced-motion` turns all of it off.
 - **Breakpoints to verify:** 360, 390, 820, 1024, 1180, 1366, 1440, 1920px.
 
 ## Page structure and states
 
 1. **Top bar** (described above).
-2. **Search:** heading, one multi-line input with an example placeholder, a Search button. Enter submits; Shift+Enter adds a new line.
+2. **Hero band (search):** a full-width soft-teal band (gradient into the page; content stays in the 760px column) with a tagline pill, the two-line heading (second line in the accent), the lead line, one multi-line input with an example placeholder, a Search button, and example requests. Enter submits; Shift+Enter adds a new line.
 3. **States below the input:**
    - **Searching:** progress steps such as "Understanding your request", "Finding hotels", "Explaining the picks". Honest: no fake percentages.
    - **Question:** Claude's clarifying question shown as a prompt with its own answer field. Answering continues the same search.
@@ -56,7 +56,7 @@ The source of truth for the web UI. Every build step reads it; nothing here chan
    - **the reason in its own visually distinct line, labelled as written by Claude**;
    - the real LiteAPI photo when available, no image otherwise.
    - Everything except the reason comes from the data.
-5. **"How it works":** a short panel on the pipeline: understand (Claude), validate, search, rank (code), explain (Claude), ground (code). It links to the eval numbers in the README.
+5. **Footer:** the models and data used, and a link to the README's "How a request flows" (the pipeline and the eval numbers). The on-page "How it works" panel was removed at the user's request (2026-12-04).
 
 ## Build
 
