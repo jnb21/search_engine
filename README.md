@@ -313,6 +313,31 @@ uv run --env-file .env pytest -m live   # real Claude and LiteAPI calls; about $
 A search makes two Claude calls (understand, explain), about $0.004 with Haiku 4.5, plus one $0.01 place lookup
 when an area is named.
 
+## Web UI
+
+![The web UI on the local test data](docs/web-ui.jpg)
+
+```bash
+uv run --env-file .env hotel-search-web   # then open http://127.0.0.1:8000
+```
+
+A single page (plain HTML, CSS and JS in `web/`, no build step) served by a small FastAPI app
+(`src/hotel_agent/web.py`). Its design is fixed in [`DESIGN-BRIEF.md`](DESIGN-BRIEF.md).
+
+- **Live progress:** the search streams its real steps (understanding, finding hotels, explaining) as
+  newline-delimited JSON, so the page never shows a fake timer.
+- **Clarifying questions:** when Claude asks for the dates or the city, the search pauses in a background thread
+  until the answer arrives as a second request, then resumes the same search. Sessions live in memory (one server
+  process), expire after 5 minutes, and at most 10 run at once.
+- **Data rules on screen:** every value comes from the data; only the "Why it fits" sentence is Claude's, and it
+  is labelled so. Real hotel photos come from LiteAPI (https only); test hotels have none, and nothing is invented.
+  All server text is inserted as plain text, never as HTML.
+- **Switch Live / Test data** in the top bar: Live needs `LITEAPI_KEY`; Test data searches the 30 local hotels.
+- **Local only:** the server binds to `127.0.0.1` and keeps the API keys; it has no login or hosting setup, so it
+  is not ready to put on the public internet.
+- **Checked:** 8 widths from 360 to 1920px, light and dark, with and without reduced motion: no horizontal scroll,
+  44px tap targets, visible focus, no console errors. The API has its own tests (`tests/test_web.py`).
+
 ## Roadmap
 
 - [x] Design and README

@@ -741,3 +741,35 @@ def test_hotels_outside_the_radius_get_no_near_wording():
     prompt = fake.requests[0]["messages"][0]["content"]
     assert '"area_matched": false' in prompt
     assert "area_match_basis" not in prompt
+
+
+def test_run_search_reports_progress_in_order():
+    steps = []
+    fake = FakeClaude([search(), explain_reply(reasons_for(README_TOP_IDS))])
+
+    run_search(
+        README_REQUEST,
+        TODAY,
+        fake.create,
+        no_questions,
+        FixtureProvider(),
+        on_progress=steps.append,
+    )
+
+    assert steps == ["understanding", "searching", "explaining"]
+
+
+def test_no_results_skips_the_explaining_step():
+    steps = []
+    fake = FakeClaude([search(max_price_per_night=50)])
+
+    run_search(
+        README_REQUEST,
+        TODAY,
+        fake.create,
+        no_questions,
+        FixtureProvider(),
+        on_progress=steps.append,
+    )
+
+    assert steps == ["understanding", "searching"]

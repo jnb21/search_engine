@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-12-04T21:42:49.906Z",
+        "reason": "Claude: false positive. The file scan cannot read /static/*.css?v={{v}} (served by FastAPI from web/, version filled at request time), so it measured browser defaults; detect on the live page (http://127.0.0.1:8000/) reports no flat-type finding, rendered h1 44px / h2 26px / body 16px."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-04T21:43:03.394Z",
+        "reason": "Pinned by the approved DESIGN-BRIEF.md: the user chose Inter Tight + Inter + IBM Plex Mono in the frontend-kickoff intake; the brief wins over saturated-pattern warnings."
+      }
+    ]
+  }
+}

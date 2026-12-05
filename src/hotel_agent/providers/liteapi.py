@@ -377,6 +377,7 @@ def _to_hotel(raw: dict[str, Any], total: Decimal, nights: int, currency: str) -
         address=raw.get("address") or None,
         latitude=raw.get("latitude"),
         longitude=raw.get("longitude"),
+        photo_url=_https_url(raw.get("main_photo")),
         price_per_night=per_night,
         currency=currency,
         rating=_rating_out_of_5(raw.get("rating")),
@@ -384,6 +385,13 @@ def _to_hotel(raw: dict[str, Any], total: Decimal, nights: int, currency: str) -
         tags=None,  # not checked: soft traits come from the stage 7 tagger
         description=_plain_text(raw.get("hotelDescription") or ""),
     )
+
+
+def _https_url(url: object) -> str | None:
+    """Only https URLs reach the browser: no mixed content, no javascript: or data: tricks."""
+    if isinstance(url, str) and url.startswith("https://"):
+        return url
+    return None
 
 
 def _rating_out_of_5(rating: float | None) -> float | None:

@@ -389,3 +389,16 @@ def test_live_montreal_search():
         assert hotel.currency == "CAD"
         assert hotel.price_per_night > 0
         assert hotel.rating is None or 0 < hotel.rating <= 5
+
+
+def test_photo_is_the_real_main_photo_over_https():
+    hotel = by_id(FakeLiteAPI().provider().search(make_filters()))["lp21ff5"]
+
+    assert hotel.photo_url == "https://static.cupid.travel/hotels/149128890.jpg"
+
+
+@pytest.mark.parametrize("url", ["http://example.com/a.jpg", "javascript:alert(1)", "", None])
+def test_non_https_photos_are_dropped(url):
+    from hotel_agent.providers.liteapi import _https_url
+
+    assert _https_url(url) is None

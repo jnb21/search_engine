@@ -1,0 +1,114 @@
+/* Design tokens for the Agentic Hotel Search UI.
+   Source: DESIGN-BRIEF.md (approved), turned into rules with the Taste skill's system layer:
+   one type scale, one spacing scale, one radius family ("soft" 8/12/20), one button height (44px),
+   one focus ring, one motion curve. Components use these tokens only; no raw values in app.css.
+   Contrast (checked): body text 14.8-16:1, muted 5.5-7.3:1, accent text 7.5-12.5:1 in both themes. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Colour roles: light (default). Accent is for controls and the focus ring; --accent-text
+     is the accent used AS text, because #0F766E is too light for small text on light grounds. */
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --text: #14213d;
+  --muted: #5b6475;
+  --border: #e4e2dc;
+  --border-strong: #cfccc3;
+  --accent: #0f766e;
+  --accent-hover: #0d655e; /* the fill steps ~14% toward the ink on hover */
+  --accent-text: #0b5a54;
+  --on-accent: #ffffff;
+  --accent-soft: #e6f2f0; /* quiet tint behind the question prompt and the note */
+  --error: #a3271b;
+  --error-soft: #fbeceb;
+
+  /* Type: Inter Tight for headings, Inter for reading, IBM Plex Mono for data the agent understood. */
+  --font-display: "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --t-h1: clamp(32px, 2.6vw + 18px, 44px); /* the page heading, once */
+  --t-h2: clamp(24px, 0.5vw + 21px, 26px); /* section headings: how it works, the question */
+  --t-card: 20px; /* hotel name: 1.25x body */
+  --t-body: 16px; /* anything people read: never smaller */
+  --t-small: 14px; /* meta: price line, amenities */
+  --t-label: 13px; /* labels and chips: the floor, nothing smaller */
+  --lh-tight: 1.15;
+  --lh-body: 1.55;
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-display: 600;
+  --tracking-display: -0.02em;
+
+  /* Spacing: one 4px-based scale. Balanced density. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* Layout: one centred 760px column; 16px side gutter on phones. */
+  --col: 760px;
+  --gut: 16px;
+  --nav-h: 64px;
+
+  /* Radius: "soft" family. */
+  --r-sm: 8px; /* controls: input, buttons, chips */
+  --r-md: 12px; /* panels: question prompt, notes */
+  --r-lg: 20px; /* cards and the photo frame */
+  --r-pill: 999px; /* the data-source switch */
+
+  /* Controls */
+  --btn-h: 44px; /* every tap target */
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+
+  /* Elevation: flat by default; one soft shadow, only when something lifts. */
+  --shadow-rest: 0 1px 2px rgb(20 33 61 / 0.05);
+  --shadow-lift: 0 8px 24px rgb(20 33 61 / 0.08);
+
+  /* Motion: one UI ease-out, one entrance curve. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-in: 150ms; /* hover in */
+  --m-out: 120ms; /* hover out */
+  --m-press: 90ms;
+  --m-reveal: 420ms; /* a result card arriving */
+  --m-stagger: 70ms; /* between result cards */
+  --lift: -2px; /* a card or button stepping up on hover */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1420;
+    --surface: #161e2d;
+    --text: #e8ecf2;
+    --muted: #9aa4b2;
+    --border: #253046;
+    --border-strong: #34415c;
+    --accent: #2dd4bf;
+    --accent-hover: #5eead4;
+    --accent-text: #5eead4;
+    --on-accent: #0e1420;
+    --accent-soft: #12302f;
+    --error: #ff8a7a;
+    --error-soft: #3a1714;
+    --shadow-rest: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-lift: 0 8px 24px rgb(0 0 0 / 0.35);
+  }
+}
+
+/* Reduced motion: everything rests, nothing stays hidden. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-in: 0ms;
+    --m-out: 0ms;
+    --m-press: 0ms;
+    --m-reveal: 0ms;
+    --m-stagger: 0ms;
+    --lift: 0px;
+  }
+}

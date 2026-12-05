@@ -571,9 +571,21 @@ def run_search(
     provider: HotelProvider,
     known_areas: dict[str, list[str]] | None = None,
     model: str = MODEL,
+    on_progress: Callable[[str], None] | None = None,
 ) -> SearchResult:
-    """Understand → search → rank → explain → ground. Code decides the order."""
+    """Understand → search → rank → explain → ground. Code decides the order.
+
+    `on_progress` is told each step as it starts ("understanding", "searching", "explaining"),
+    so a UI can show real progress instead of a timer.
+    """
+
+    def progress(step: str) -> None:
+        if on_progress is not None:
+            on_progress(step)
+
+    progress("understanding")
     filters = understand_request(request, today, create_message, ask_user, known_areas, model)
+    progress("searching")
     filters = locate_area(filters, provider)
     hotels = provider.search(filters)
     filters = drop_implausible_center(filters, hotels)
@@ -583,6 +595,7 @@ def run_search(
         # Nothing to explain, so no second Claude call.
         return SearchResult(filters=filters, items=[], dropped_ids=[])
 
+    progress("explaining")
     explanations = explain_hotels(request, filters, ranked, create_message, model)
     items, dropped_ids = ground(ranked, explanations)
     return SearchResult(filters=filters, items=items, dropped_ids=dropped_ids)

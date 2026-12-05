@@ -12,9 +12,9 @@ from hotel_agent.cli import (
     NO_KEY_MESSAGE,
     NO_LITEAPI_KEY_MESSAGE,
     NO_RESULTS_MESSAGE,
-    _date_range,
     main,
 )
+from hotel_agent.formatting import date_range
 from hotel_agent.models import Hotel
 from hotel_agent.providers.base import ProviderError, UnknownCityError
 
@@ -155,7 +155,7 @@ def test_request_is_asked_for_when_not_given(monkeypatch):
     ],
 )
 def test_date_range(check_in, check_out, expected):
-    assert _date_range(check_in, check_out) == expected
+    assert date_range(check_in, check_out) == expected
 
 
 # --- Errors: one clear line on stderr and exit code 1 ---
